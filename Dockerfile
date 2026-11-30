@@ -1,34 +1,25 @@
 # syntax=docker/dockerfile:1
-FROM python:3.10-bookworm AS base
+# python version is passed in by job_script_generator.build_docker() from requires-python in pyproject.toml
+# includes a default arg if one builds the docker by hand rather than using the file
+ARG PYTHON_VERSION=3.10
 
-# RUN rm -f /etc/apt/apt.conf.d/docker-clean; echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
-# RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-#     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-#     export DEBIAN_FRONTEND=noninteractive \
-#     && apt-get update \
-#     && apt-get install -q -y --no-install-recommends \
-#     curl git ffmpeg
+FROM python:${PYTHON_VERSION}-bookworm AS base
 
-RUN pip install -U pip setuptools wheel
-RUN pip install pdm
-RUN pip install --upgrade pip
+RUN python -m pip install -U pip setuptools wheel pdm
+
 COPY pyproject.toml pdm.lock /project/
-
 WORKDIR /project
-RUN pdm export -o /requirements.txt
 
-#RUN grep -E 'git\+' /requirements.txt > /requirements-vcs.txt  # TODO added this to split hash and non hashes up
-#RUN grep -E 'git\+' -v /requirements.txt > /requirements-hashed.txt
+RUN pdm export --no-hashes --prod -o /requirements.txt  # --prod ensures only dependencies are exported and not dev
 
-FROM python:3.10-bookworm AS prod
+FROM python:${PYTHON_VERSION}-bookworm AS prod
 
-#COPY --from=base /requirements-vcs.txt /requirements-vcs.txt
-#COPY --from=base /requirements-hashed.txt /requirements-hashed.txt
 COPY --from=base /requirements.txt /requirements.txt
 
-#RUN pip install --no-cache-dir  -r /requirements-vcs.txt
-#RUN pip install --no-cache-dir -r /requirements-hashed.txt
-RUN pip install --no-cache-dir -r /requirements.txt
+RUN python -m pip install --no-cache-dir -r /requirements.txt
+
+ENV PYTHONNOUSERSITE=1
+# prevents adding the per-user site-packages directory
 
 RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 -m app
 

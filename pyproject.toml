@@ -1,5 +1,5 @@
 [project]
-name = "model-based_rl_main"
+name = "JaxModel-BasedRL"
 version = "0.1.0"
 description = "Default template for PDM package"
 authors = [
@@ -20,13 +20,60 @@ dependencies = [
     "bifurcagym @ git+ssh://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
 ]
 
-requires-python = "==3.10.*"
+requires-python = ">=3.11,<3.13"  # matches BifurcaGym
 readme = "README.md"
 license = {text = "MIT"}
 
-[build-system]
-requires = ["pdm-backend"]
-build-backend = "pdm.backend"
+[dependency-groups]
+dev = [
+    "ruff>=0.15.0",
+    "pytest>=7.4.4",
+    "pytest-xdist>=3.5.0",
+    "pre-commit>=3.6.0",
+    "duckdb>=1.4.4",
+    "pyarrow>=23.0.1",
+    "matplotlib>=3.10.8",
+    "ml-collections>=1.1.0",
+    "tqdm>=4.67.3",
+    "pandas>=2.3.3",
+    "tomli>=2.0; python_version < \"3.11\"",
+]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["scratch", "third_party", "docs"]
+
+[tool.ruff.lint]
+select = ["E",
+          "W",
+          "F",
+          "I",
+          "B",
+          "UP",
+          "SIM",
+          "C4",
+          "PIE",
+          "NPY",
+          "PTH",
+          ]
+ignore = ["E731",
+          "SIM108",
+          "PTH123",
+          ]
+unfixable = ["F401",  # report unused imports but never auto-delete them (eg sys kept for debugging)
+             ]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # unused imports are re-exports
+
+[tool.ruff.lint.isort]
+lines-after-imports = 2
+force-single-line = true
+force-sort-within-sections = true
+single-line-exclusions = ["typing"]
+
+[tool.pdm]
+distribution = false
 
 [[tool.pdm.source]]
  name = "jax_cuda"
@@ -34,55 +81,14 @@ build-backend = "pdm.backend"
  verify_ssl = true
  type = "find_links"
 
+
 [tool.pdm.scripts]
 test.cmd = "pytest -n auto --maxprocesses 8 --dist loadfile"
 # test.env = { JAX_PLATFORM_NAME = "cpu", JAX_DISABLE_MOST_OPTIMIZATIONS = "1" }
-lint.shell = "ruff . && black --check ."
-fmt.shell = "ruff --fix . && black ."
-
-[tool.pdm.dev-dependencies]
-dev = [
-    "lxm3>=0.4.0",
-    "ruff>=0.1.11",
-    "black>=23.12.1",
-    "pytest>=7.4.4",
-    "pytest-xdist>=3.5.0",
-    "pre-commit>=3.6.0",
-]
-
-# Ruff configuration
-# https://docs.astral.sh/ruff/configuration/
-[tool.ruff]
-line-length = 120
-select = [
-    "E", # pycodestyle
-    "F", # pyflakes
-    "I", # isort
-]
-ignore = ["E731"]
-
-[tool.ruff.extend-per-file-ignores]
-"__init__.py" = ["F401"]
-
-[tool.ruff.isort]
-force-single-line = true
-force-sort-within-sections = true
-single-line-exclusions = ["typing"]
-
-# Black configuration
-# https://black.readthedocs.io/en/stable/usage_and_configuration/the_basics.html
-[tool.black]
-line-length = 88
-target-version = ['py310']
-include = '\.pyi?$'
-exclude = '''
-/(
-    \.eggs
-  | \.git
-  | \.github
-  | \.venv
-  | docs
-  | third_party
-  | scratch
-)/
-'''
+# ruff lints and sorts imports only, no auto-formatter so hand-aligned layout is left alone
+lint.cmd = "ruff check ."
+fmt.cmd = "ruff check --fix ."
+# BifurcaGym is developed alongside this suite. The lock (and so the cluster image, via pdm export --prod) uses the git
+# dependency above, then after each local install the sibling checkout replaces it as an editable install, so local
+# BifurcaGym edits are live here. PDM cannot lock one package from both sources, hence a hook rather than a dev group
+post_install.shell = "if [ -d ../BifurcaGym ]; then python -m pip install --quiet --no-deps -e ../BifurcaGym; else echo 'No ../BifurcaGym checkout, using the locked git version'; fi"

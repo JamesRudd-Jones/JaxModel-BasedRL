@@ -1,0 +1,11 @@
+# runs ruff on staged files at each `git commit`; install once per clone with: pdm run pre-commit install
+# uses the ruff from the PDM env (repo: local) so its version always matches `pdm run lint`
+# skip for a work-in-progress commit with: git commit --no-verify
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: pdm run ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
