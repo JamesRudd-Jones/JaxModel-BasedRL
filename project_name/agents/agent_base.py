@@ -13,7 +13,7 @@ class AgentBase:
     """
     family: str = None
 
-    def __init__(self, env, env_params, config, key: chex.PRNGKey):
+    def __init__(self, env, env_params, config):
         self.env = env
         self.env_params = env_params
         self.config = config

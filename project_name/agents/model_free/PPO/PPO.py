@@ -67,8 +67,8 @@ def scale_rewards(reward_LN, done_LN, return_N, stats: RunningStats, gamma: floa
 
 
 class PPOAgent(ModelFreeBase):
-    def __init__(self, env, env_params, config, key):
-        super().__init__(env, env_params, config, key)
+    def __init__(self, env, env_params, config):
+        super().__init__(env, env_params, config)
         agent_config = self.agent_config
 
         self.network = ActorCritic(action_dim=self.num_action_choices if self.discrete_action else self.action_dim,

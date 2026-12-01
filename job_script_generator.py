@@ -378,7 +378,6 @@ def create_singularity_command(module_name, image, gpu, resource_args: list[str]
            '--bind "$WORKDIR"',
            *resource_args,  # --bind / --env per resource from clusters.toml (HF cache, datasets, checkpoints)
            f'--env PYTHONPATH="$REMOTE_PROJECT_ROOT:$REMOTE_PROJECT_ROOT/{package_dir}"',
-           # WANDB_API_KEY is exported in the job script and inherited, so it never appears on a command line
            '--env WANDB_DIR="$WORKDIR/wandb"',
            '--env WANDB_CACHE_DIR="$WORKDIR/.cache/wandb"',
            '--env WANDB_CONFIG_DIR="$WORKDIR/.config/wandb"',  # TODO perhaps should make wandb an optional
@@ -388,13 +387,13 @@ def create_singularity_command(module_name, image, gpu, resource_args: list[str]
     if gpu:
         cmd.append("--nv")
     else:
-        cmd.append('--env JAX_PLATFORMS="cpu"')  # the cuda jax in the images errors rather than falling back to cpu
+        cmd.append('--env JAX_PLATFORMS="cpu"')
 
     cmd.append(f'"${{REMOTE_PROJECT_ROOT}}/{image}"')
 
     cmd.append(f'python3 -m {module_name}  $PARAMS > "$LOG_FILE" 2>&1')
 
-    # cmd.append(f'--env-file="{env_file}"')  # TODO think this enables env_vars to be passed
+    # cmd.append(f'--env-file="{env_file}"')  # passes a file of env vars into the container
 
     return " ".join(cmd)
 

@@ -55,7 +55,7 @@ _CONFIG_FLAGS = {"SEED": _SEED,
                  }
 
 
-def config_from_flags():  # TODO do we need this?
+def config_from_flags():
     """
     The config.py defaults with any set flags written in, and the --agent_config overrides, used by tune.py too
     """
@@ -70,7 +70,7 @@ def config_from_flags():  # TODO do we need this?
     return config, _AGENT_CONFIG.value
 
 
-def parse_env_kwargs(pairs: list[str]) -> dict:  # TODO do we need this
+def parse_env_kwargs(pairs: list[str]) -> dict:
     env_kwargs = {}
 
     for pair in pairs:
@@ -88,7 +88,7 @@ def parse_env_kwargs(pairs: list[str]) -> dict:  # TODO do we need this
     return env_kwargs
 
 
-def override_agent_config(agent_config, overrides: list[str]):  # TODO do we need this
+def override_agent_config(agent_config, overrides: list[str]):
     for override in overrides:
         key, sep, value = override.partition("=")
 
@@ -123,8 +123,7 @@ def build(config, agent_overrides: list[str] = ()):
     train_env, env_params = make(autoreset=True, metrics=True)
     eval_env, _ = make(autoreset=False, metrics=False)
 
-    agent = agent_class(train_env, env_params, config, jrandom.fold_in(jrandom.key(config.SEED), 1))
-    # TODO why use fold_in here?
+    agent = agent_class(train_env, env_params, config)
 
     def make_log_fn(config):
         def log_fn(metrics):
@@ -192,13 +191,13 @@ def main(_):
         jitted = jax.jit(run)
 
         if not config.DISABLE_JIT:
-            jitted = jitted.lower(key).compile()  # TODO why do we need this
+            jitted = jitted.lower(key).compile()
 
-        compiled = time.perf_counter()  # TODO why do we need all this bit?
+        compiled = time.perf_counter()
         out = jax.block_until_ready(jitted(key))
         finished = time.perf_counter()
 
-    timings = {"compile_seconds": compiled - start, "run_seconds": finished - compiled}  # TODO do we really need timings?
+    timings = {"compile_seconds": compiled - start, "run_seconds": finished - compiled}  # wall clock for benchmarking
     path = save_results(config, out, timings, agent_overrides)
     logging.info(f"Saved {path}, compile {timings['compile_seconds']:.1f}s, run {timings['run_seconds']:.1f}s")
     wandb.finish()

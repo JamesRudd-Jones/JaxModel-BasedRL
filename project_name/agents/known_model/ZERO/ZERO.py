@@ -9,8 +9,8 @@ class ZEROAgent(KnownModelBase):
     Zero control so an uncontrolled system
     """
 
-    def __init__(self, env, env_params, config, key):
-        super().__init__(env, env_params, config, key)
+    def __init__(self, env, env_params, config):
+        super().__init__(env, env_params, config)
 
         zero_action_A = analysis.zero_action(env, env_params)
 
