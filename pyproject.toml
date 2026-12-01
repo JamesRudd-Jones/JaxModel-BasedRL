@@ -20,7 +20,7 @@ dependencies = [
     "bifurcagym @ git+ssh://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
 ]
 
-requires-python = ">=3.11,<3.13"  # matches BifurcaGym
+requires-python = ">=3.11,<3.13"
 readme = "README.md"
 license = {text = "MIT"}
 
@@ -88,7 +88,4 @@ test.cmd = "pytest -n auto --maxprocesses 8 --dist loadfile"
 # ruff lints and sorts imports only, no auto-formatter so hand-aligned layout is left alone
 lint.cmd = "ruff check ."
 fmt.cmd = "ruff check --fix ."
-# BifurcaGym is developed alongside this suite. The lock (and so the cluster image, via pdm export --prod) uses the git
-# dependency above, then after each local install the sibling checkout replaces it as an editable install, so local
-# BifurcaGym edits are live here. PDM cannot lock one package from both sources, hence a hook rather than a dev group
 post_install.shell = "if [ -d ../BifurcaGym ]; then python -m pip install --quiet --no-deps -e ../BifurcaGym; else echo 'No ../BifurcaGym checkout, using the locked git version'; fi"

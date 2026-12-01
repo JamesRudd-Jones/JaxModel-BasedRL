@@ -1,14 +1,13 @@
 import jax
 import jax.numpy as jnp
 import jax.random as jrandom
-from project_name.utils import PlotTuple, make_normalised_plot_fn
-from project_name import utils
-import sys
+from project_name.OLD.utils_old import PlotTuple, make_normalised_plot_fn
+from project_name.OLD import utils_old
 import logging
 from functools import partial
 import time
-from project_name.utils_plots import plot, plotters
-from jaxtyping import Float, install_import_hook
+from project_name.OLD.utils_plots_old import plotters
+from jaxtyping import install_import_hook
 from jax.experimental import checkify
 import bifurcagym
 
@@ -34,20 +33,20 @@ def run_train(config):
     if config.NORMALISE_ENV:
         plot_fn = make_normalised_plot_fn(env, plot_fn)
 
-    start_obs, start_env_state = utils.get_start_obs(env, key)  # TODO set a consistent start point defined in config
+    start_obs, start_env_state = utils_old.get_start_obs(env, key)  # TODO set a consistent start point defined in config
 
-    actor = utils.import_class_from_folder(config.AGENT_TYPE)(env=env, config=config, key=key)
+    actor = utils_old.import_class_from_folder(config.AGENT_TYPE)(env=env, config=config, key=key)
 
     # Initial data for training/system identification. This should be agent specific
-    sys_id_data = utils.get_initial_data(config, utils.get_f_generative, plot_fn, env,
-                                                          actor.agent_config.SYS_ID_DATA, key, train=True)
+    sys_id_data = utils_old.get_initial_data(config, utils_old.get_f_generative, plot_fn, env,
+                                             actor.agent_config.SYS_ID_DATA, key, train=True)
     # key, _key = jrandom.split(key)
     # test_data = utils.get_initial_data(config, utils.get_f_generative, plot_fn, env, config.NUM_INIT_DATA, _key)
 
     key, _key = jrandom.split(key)
     if config.PRETRAIN_HYPERPARAMS:
-        pretrain_data = utils.get_initial_data(config, utils.get_f_generative, plot_fn, env, config.PRETRAIN_NUM_DATA,
-                                               _key)
+        pretrain_data = utils_old.get_initial_data(config, utils_old.get_f_generative, plot_fn, env, config.PRETRAIN_NUM_DATA,
+                                                   _key)
         train_state = actor.pretrain_params(sys_id_data, pretrain_data, _key)
     else:
         train_state = actor.create_train_state(sys_id_data, _key)
@@ -61,7 +60,7 @@ def run_train(config):
         true_paths, test_points, path_lengths, all_returns = (jax.vmap(actor.execute_gt_mpc,
                                                                        in_axes=(None, None, None, None, 0))
                                                               (start_obs,
-                                                               utils.get_f_generative,
+                                                               utils_old.get_f_generative,
                                                                train_state,
                                                                (sys_id_data.X, sys_id_data.y),
                                                                batch_key))
@@ -70,7 +69,7 @@ def run_train(config):
                      f"Mean Path Lengths = {jnp.mean(path_lengths)}; ")
 
         # Plot ground truth paths and print info
-        utils.make_plots(plot_fn, true_paths, None, env, config, actor.agent_config, None, None, None, None, gt=True)
+        utils_old.make_plots(plot_fn, true_paths, None, env, config, actor.agent_config, None, None, None, None, gt=True)
     else:
         true_paths = {"exe_path_x": jnp.zeros((1, 10, 3)),
                       "exe_path_y": jnp.zeros((1, 10, 2))}
@@ -94,7 +93,7 @@ def run_train(config):
             if (step_idx % config.EVAL_FREQ == 0 or step_idx + 1 == config.NUM_ITERS):
                 key, _key = jrandom.split(key)
                 batch_key = jrandom.split(_key, config.NUM_EVAL_TRIALS)
-                start_obs, start_env_state = utils.get_start_obs(env, key)
+                start_obs, start_env_state = utils_old.get_start_obs(env, key)
                 eval_output = jax.vmap(actor.evaluate, in_axes=(None, None, None, None, 0))(start_obs,
                                                                                             start_env_state,
                                                                                             train_state,
@@ -107,17 +106,17 @@ def run_train(config):
 
                 # TODO add testing on the random test_data that we created initially
 
-                utils.make_plots(plot_fn,
-                                 PlotTuple(x=true_paths["exe_path_x"][-1], y=true_paths["exe_path_y"][-1]),
-                                 PlotTuple(x=train_data.X, y=train_data.y),
-                                 env, config, actor.agent_config, exe_path, real_paths_mpc, x_next_OPA,
-                                 step_idx)
+                utils_old.make_plots(plot_fn,
+                                     PlotTuple(x=true_paths["exe_path_x"][-1], y=true_paths["exe_path_y"][-1]),
+                                     PlotTuple(x=train_data.X, y=train_data.y),
+                                     env, config, actor.agent_config, exe_path, real_paths_mpc, x_next_OPA,
+                                     step_idx)
 
             action_A = x_next_OPA[-env.action_space().shape[0]:]
 
             # Query function, update data
             key, _key = jrandom.split(key)
-            y_next_O = utils.get_f_generative(jnp.expand_dims(x_next_OPA, axis=0), env, train_state, train_data, _key)
+            y_next_O = utils_old.get_f_generative(jnp.expand_dims(x_next_OPA, axis=0), env, train_state, train_data, _key)
 
             if actor.agent_config.ROLLOUT_SAMPLING:
                 delta = y_next_O[-env.observation_space().shape[0]:]

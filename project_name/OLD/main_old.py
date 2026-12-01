@@ -1,7 +1,6 @@
 from absl import app
-from project_name.training_loop import run_train
-import wandb
-from project_name.config import get_config  # TODO dodge need to know how to fix this
+from project_name.OLD.training_loop_old import run_train
+from project_name.OLD.config_old import get_config  # TODO dodge need to know how to fix this
 import jax
 import logging
 
