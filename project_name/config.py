@@ -1,15 +1,17 @@
+import os
+
 from ml_collections import config_dict
 
 
 def get_config():
     config = config_dict.ConfigDict()
     config.SEED = 42
-    config.NUM_SEEDS = 1  # seeds are vmapped within one run, so they share a compile
 
     config.ENV_NAME = "Pendulum-v0"
     config.CONT_STATE = True
     config.CONT_ACTION = True
-    config.NORMALISED = False
+    config.NORMALISED = True
+    config.ENV_KWARGS = config_dict.ConfigDict()
 
     config.AGENT_TYPE = "RANDOM"
     config.AGENT_CONFIG = config_dict.ConfigDict()  # filled by main from get_<ALG>_config
@@ -27,11 +29,12 @@ def get_config():
 
     config.WANDB = "disabled"
     # config.WANDB = "online"
-    config.WANDB_ENTITY = "jamesr-j"  # change this to your wandb username
+
+    config.WANDB_ENTITY = "jamesr-j"
     config.WANDB_PROJECT = "BifurcaGym-Baselines"
     config.WANDB_GROUP = "default"
 
-    config.RESULTS_DIR = "results"
+    config.RESULTS_DIR = os.environ.get("CHECKPOINT_DIR", "results")
 
     config.DISABLE_JIT = False
     # config.DISABLE_JIT = True
@@ -66,6 +69,7 @@ C - Action Choices (for discrete actions basically)
 U - Ensemble num
 I - Number of elites (for iCEM)
 R - Number of iCEM iterations
+V - Number of Evals
 P - Plus (concatenation, e.g. OPA is obs plus action)
 M - Minus
 Z - Further dimensions when in a list

@@ -48,19 +48,3 @@ def import_agent(agent_type: str):
         raise ValueError(f"Agent {agent_type!r} found in {len(found)} families, expected exactly one of {FAMILIES}")
 
     return found[0]
-
-
-def make_env(config, **env_kwargs) -> tuple[Any, Any, Any]:
-    def make(autoreset: bool, metrics: bool):
-        return bifurcagym.make(config.ENV_NAME,
-                               cont_state=config.CONT_STATE,
-                               cont_action=config.CONT_ACTION,
-                               normalised=config.NORMALISED,
-                               autoreset=autoreset,
-                               metrics=metrics,
-                               **env_kwargs)
-
-    train_env, params = make(autoreset=True, metrics=True)
-    eval_env, _ = make(autoreset=False, metrics=False)
-
-    return train_env, eval_env, params

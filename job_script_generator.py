@@ -717,7 +717,7 @@ def build_docker(image_name: str, image_tag: str, dockerfile: str = "Dockerfile"
          "buildx",
          "build", "--load", *(["--no-cache"] if no_cache else []),
          "--build-arg", f"PYTHON_VERSION={python_version}",
-         "--tag", f"{image_name}:{image_tag}",
+         "--tag", f"{image_name.lower()}:{image_tag}",  # docker repository names must be lower case
          "-f", dockerfile, "."])
 
 
@@ -728,7 +728,7 @@ def build_singularity(image_name: str, image_tag: str, dockerfile: str = "Docker
     build_docker(image_name, image_tag, dockerfile, no_cache)
 
     try:
-        run(["docker", "save", f"{image_name}:{image_tag}", "-o", tar_file])
+        run(["docker", "save", f"{image_name.lower()}:{image_tag}", "-o", tar_file])
         run(["singularity", "build", "--force", sif_file, f"docker-archive://{tar_file}"])
     finally:
         Path(tar_file).unlink(missing_ok=True)
@@ -767,49 +767,63 @@ def generate_job_and_deploy_script(project_name, job_name, module_name, file_to_
     return
 
 
-def sweep(env_names, algorithms, step_scalars, gammas, seeds, cluster, gpu):
+def sweep(env_names, agent_types, seeds, agent_configs=None, **fixed):
     config = ConfigDict()
     config.env_name = env_names
-    config.algorithm = algorithms
-    config.step_scalar = step_scalars
-    config.gamma = gammas
+    config.agent_type = agent_types
     config.seed = seeds
-    config.cluster = [cluster]
-    config.gpu_or_cpu = ["gpu" if gpu else "cpu"]
+
+    if agent_configs is not None:
+        config.agent_config = agent_configs
+
+    for name, value in fixed.items():
+        config[name] = [value]
+
     return config
 
 
+# gamma study: effective horizons 1 / (1 - gamma) of 2 to 512 steps, against each env's Lyapunov time (PLAN.md)
+GAMMA_STUDY_GAMMAS = [f"GAMMA={1 - 1 / horizon}" for horizon in (2, 4, 8, 16, 32, 64, 128, 256, 512)]
+GAMMA_STUDY_SEEDS = [2000, 2001, 2002]  # study seeds, apart from tuning (1000+) and reporting seeds
+
+
 def get_sweep_config(smoke_test, cluster, gpu):
-    if smoke_test:  # small task to check image and drivers on the cluster
-        return sweep(["LogisticMap-v0"], ["dqn", "dqn_huber", "qr_tau05", "qrdqn"], [0.01], [0.99], [42], cluster, gpu)
+    if smoke_test:  # small task to check image and drivers on the cluster, float64 Lorenz with a gamma override
+        return sweep(["Rossler-v0"], ["PPO"], [GAMMA_STUDY_SEEDS[0]], ["GAMMA=0.9"], total_timesteps=32768,
+                     env_kwargs="random_start=True")
 
     # can also return a list of sweep(...) calls, generate_from_ml_collections concatenates them
-    return sweep(["LogisticMap-v0", "IkedaMap-v0", "DoubleGyreFlow-v0", "ABCFlow-v0"],
-                 ["dqn", "dqn_huber", "qr_tau05", "qrdqn"],
-                 [10],
-                 [0.99],
-                 [42, 15, 37, 44, 96, 32],
-                 cluster,
-                 gpu)
+    return [sweep(["LogisticMap-v0", "HenonMap-v0", "StandardMap-v0", "Chua-v0", "Pendulum-v0"],
+                  ["PPO"],
+                  GAMMA_STUDY_SEEDS,
+                  GAMMA_STUDY_GAMMAS),
+            # fixed starts by default (DoubleGyre's is kept for the L4DC experiments), random so episodes differ
+            sweep(["DoubleGyreFlow-v0", "Lorenz63-v0", "Rossler-v0"],
+                  ["PPO"],
+                  GAMMA_STUDY_SEEDS,
+                  GAMMA_STUDY_GAMMAS,
+                  env_kwargs="random_start=True"),
+            sweep(["CartPole-v0"], ["PPO"], GAMMA_STUDY_SEEDS, GAMMA_STUDY_GAMMAS, nocont_action=True),
+            ]
 
 
 if __name__ == "__main__":
     project_name = "Model-BasedRL"  # name of project dir on cluster
-    job_name = "job_1"  # name of job dir on cluster
+    job_name = "gamma_study"  # name of job dir on cluster
     module_name = "project_name"  # name of module aka highest level folder of code
     file_to_run = "main"  # which file to run from module
     image_tag = "cuda"  # extra tag for .sif file for using GPU or nada
     image = f"{project_name}-{image_tag}.sif"  # which .sif file to use inc .sif at end
 
-    # smoke_test = False  # one quick task first if True
-    smoke_test = True
+    smoke_test = False  # one quick task first if True
+    # smoke_test = True
 
     # deploy = False  # copies to the cluster and submits, False only writes the scripts
     deploy = True
 
     # cluster_name = "sml"
-    # cluster_name = "milk"
-    cluster_name = "beaker"
+    cluster_name = "milk"
+    # cluster_name = "beaker"
     # cluster_name = "myriad"
 
     clusters, resources = load_config("clusters.toml")  # usernames, scratch dirs, scheduler flags per cluster
@@ -827,7 +841,8 @@ if __name__ == "__main__":
     # specific_gpu = "(rtx3090|rtx4090)"         # GPU names for beaker
     # specific_gpu = select_gpus(cluster, min_memory_gb=24, dtypes=("bf16",), gpu_count=gpu_count)
 
-    mem_size = "15G" # milk has 32G for 2 GPUs
+    # mem_size = "15G" # milk has 32G for 2 GPUs
+    mem_size = "4G"  # CPU gamma study runs are small
 
     # which [resources.*] from clusters.toml to push / bind into the job / fetch
     use_resources = ["hf_cache",
@@ -835,7 +850,8 @@ if __name__ == "__main__":
                      ]
     job_resources = select_resources(resources, use_resources)
 
-    time = "48:00:0"  # 48hr is max for myriad and beaker I think unless requested for longer?
+    # time = "48:00:0"  # 48hr is max for myriad and beaker I think unless requested for longer?
+    time = "12:00:0"
 
     gold_job = False  # priority access for running jobs, only currently for Myriad
     # gold_job = True

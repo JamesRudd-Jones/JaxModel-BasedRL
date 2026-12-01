@@ -1,3 +1,4 @@
+import ast
 import json
 import logging
 from pathlib import Path
@@ -7,21 +8,20 @@ import time
 from absl import app
 from absl import flags
 import jax
-import jax.numpy as jnp
 import jax.random as jrandom
 import numpy as np
 import wandb
+import bifurcagym
 
 from project_name.agents.known_model.run_loop import make_run
 from project_name.agents.model_free.train_loop import make_train
 from project_name.config import derive, get_config
-from project_name.logging_utils import init_wandb, make_log_fn
-from project_name.utils import import_agent, make_env
+from project_name import utils
 
 
 _SEED = flags.DEFINE_integer("seed", None, "Random seed")
-_NUM_SEEDS = flags.DEFINE_integer("num_seeds", None, "Seeds vmapped within the one run")
 _ENV_NAME = flags.DEFINE_string("env_name", None, "BifurcaGym env id, e.g. Pendulum-v0")
+_ENV_KWARGS = flags.DEFINE_list("env_kwargs", [], "BifurcaGym env kwargs as KEY=VALUE, e.g. random_start=True")
 _CONT_STATE = flags.DEFINE_boolean("cont_state", None, "Continuous state variant")
 _CONT_ACTION = flags.DEFINE_boolean("cont_action", None, "Continuous action variant")
 _NORMALISED = flags.DEFINE_boolean("normalised", None, "Normalise obs and actions onto [-1, 1]")
@@ -38,7 +38,6 @@ _RESULTS_DIR = flags.DEFINE_string("results_dir", None, "Where results are saved
 _DISABLE_JIT = flags.DEFINE_boolean("disable_jit", None, "jit or not for debugging")
 
 _CONFIG_FLAGS = {"SEED": _SEED,
-                 "NUM_SEEDS": _NUM_SEEDS,
                  "ENV_NAME": _ENV_NAME,
                  "CONT_STATE": _CONT_STATE,
                  "CONT_ACTION": _CONT_ACTION,
@@ -56,8 +55,40 @@ _CONFIG_FLAGS = {"SEED": _SEED,
                  }
 
 
-def override_agent_config(agent_config, overrides: list[str]):
-    """KEY=VALUE strings cast to the default's type, so a typo or a wrong type fails before training rather than after"""
+def config_from_flags():  # TODO do we need this?
+    """
+    The config.py defaults with any set flags written in, and the --agent_config overrides, used by tune.py too
+    """
+    config = get_config()
+
+    for key, flag in _CONFIG_FLAGS.items():
+        if flag.value is not None:
+            config[key] = flag.value
+
+    config.ENV_KWARGS = parse_env_kwargs(_ENV_KWARGS.value)
+
+    return config, _AGENT_CONFIG.value
+
+
+def parse_env_kwargs(pairs: list[str]) -> dict:  # TODO do we need this
+    env_kwargs = {}
+
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+
+        if not sep:
+            raise ValueError(f"Env kwarg {pair!r} is not KEY=VALUE")
+
+        try:
+            env_kwargs[key] = ast.literal_eval(value)
+
+        except (ValueError, SyntaxError):
+            env_kwargs[key] = value
+
+    return env_kwargs
+
+
+def override_agent_config(agent_config, overrides: list[str]):  # TODO do we need this
     for override in overrides:
         key, sep, value = override.partition("=")
 
@@ -76,13 +107,39 @@ def override_agent_config(agent_config, overrides: list[str]):
 
 
 def build(config, agent_overrides: list[str] = ()):
-    """Fills the agent config and derived fields, returns the config and the jittable run(key, seed_idx)"""
-    family, agent_class, get_agent_config = import_agent(config.AGENT_TYPE)
+    family, agent_class, get_agent_config = utils.import_agent(config.AGENT_TYPE)
     config.AGENT_CONFIG = override_agent_config(get_agent_config(), agent_overrides)
     config = derive(config)
 
-    train_env, eval_env, env_params = make_env(config)
+    def make(autoreset: bool, metrics: bool):
+        return bifurcagym.make(config.ENV_NAME,
+                               cont_state=config.CONT_STATE,
+                               cont_action=config.CONT_ACTION,
+                               normalised=config.NORMALISED,
+                               autoreset=autoreset,
+                               metrics=metrics,
+                               **config.ENV_KWARGS.to_dict())
+
+    train_env, env_params = make(autoreset=True, metrics=True)
+    eval_env, _ = make(autoreset=False, metrics=False)
+
     agent = agent_class(train_env, env_params, config, jrandom.fold_in(jrandom.key(config.SEED), 1))
+    # TODO why use fold_in here?
+
+    def make_log_fn(config):
+        def log_fn(metrics):
+            metrics = {name: np.asarray(value).item() for name, value in metrics.items()}
+
+            if wandb.run is not None:
+                wandb.log(metrics)
+
+            is_eval = "eval/return_mean" in metrics
+            if is_eval or metrics.get("update", 0) % config.LOG_FREQ == 0:
+                shown = " ".join(f"{name}={value:.4g}" for name, value in metrics.items() if name not in ("update", "env_step"))
+                logging.info(f"step {metrics['env_step']} {shown}")
+
+        return log_fn
+
     log_fn = make_log_fn(config)
 
     if family == "model_free":
@@ -97,16 +154,17 @@ def build(config, agent_overrides: list[str] = ()):
     return config, run
 
 
-def save_results(config, out, timings):
-    run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE
+def save_results(config, out, timings, agent_overrides=()):
+    env_kwargs = [f"{key}={value}" for key, value in sorted(config.ENV_KWARGS.items())]
+    overrides_dir = "_".join(env_kwargs + sorted(agent_overrides)) or "default"
+    run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE / overrides_dir
     run_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"seed{config.SEED}_n{config.NUM_SEEDS}"
+    stem = f"seed{config.SEED}"
 
-    # S is the seed axis, V the evaluations, E the eval episodes
     np.savez(run_dir / f"{stem}.npz",
-             eval_returns_SVE=np.asarray(out["eval_returns"]),
-             eval_lengths_SVE=np.asarray(out["eval_lengths"]),
-             eval_env_steps=np.asarray(out["eval_env_steps"][0]),
+             eval_returns_VE=np.asarray(out["eval_returns"]),
+             eval_lengths_VE=np.asarray(out["eval_lengths"]),
+             eval_env_steps=np.asarray(out["eval_env_steps"]),
              **{f"metrics/{name}": np.asarray(value) for name, value in out["metrics"].items()})
     (run_dir / f"{stem}.json").write_text(json.dumps({"config": config.to_dict(), "timings": timings}, indent=2))
 
@@ -114,29 +172,34 @@ def save_results(config, out, timings):
 
 
 def main(_):
-    config = get_config()
-    for key, flag in _CONFIG_FLAGS.items():
-        if flag.value is not None:
-            config[key] = flag.value
-
-    config, run = build(config, _AGENT_CONFIG.value)
+    config, agent_overrides = config_from_flags()
+    config, run = build(config, agent_overrides)
     logging.info(f"JAX device: {jax.extend.backend.get_backend().platform}")
-    init_wandb(config)
 
-    seed_keys = jrandom.split(jrandom.key(config.SEED), config.NUM_SEEDS)
-    seed_idxs = jnp.arange(config.NUM_SEEDS)
+    wandb.init(project=config.WANDB_PROJECT,
+               entity=config.WANDB_ENTITY,
+               group=config.WANDB_GROUP,
+               config=config.to_dict(),
+               mode=config.WANDB,
+               )
+    wandb.define_metric("env_step")
+    wandb.define_metric("*", step_metric="env_step")
+
+    key = jrandom.key(config.SEED)
 
     with jax.disable_jit(disable=config.DISABLE_JIT):
         start = time.perf_counter()
-        vmapped = jax.jit(jax.vmap(run))
+        jitted = jax.jit(run)
+
         if not config.DISABLE_JIT:
-            vmapped = vmapped.lower(seed_keys, seed_idxs).compile()
-        compiled = time.perf_counter()
-        out = jax.block_until_ready(vmapped(seed_keys, seed_idxs))
+            jitted = jitted.lower(key).compile()  # TODO why do we need this
+
+        compiled = time.perf_counter()  # TODO why do we need all this bit?
+        out = jax.block_until_ready(jitted(key))
         finished = time.perf_counter()
 
-    timings = {"compile_seconds": compiled - start, "run_seconds": finished - compiled}
-    path = save_results(config, out, timings)
+    timings = {"compile_seconds": compiled - start, "run_seconds": finished - compiled}  # TODO do we really need timings?
+    path = save_results(config, out, timings, agent_overrides)
     logging.info(f"Saved {path}, compile {timings['compile_seconds']:.1f}s, run {timings['run_seconds']:.1f}s")
     wandb.finish()
 

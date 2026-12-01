@@ -20,7 +20,7 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
     num_envs = config.NUM_ENVS
     num_inner_steps = config.NUM_INNER_STEPS
 
-    def train(key: chex.PRNGKey, seed_idx: chex.Array):
+    def train(key: chex.PRNGKey):
         key, init_key, reset_key, eval_key = jrandom.split(key, 4)
         train_state, mem_state = agent.create_train_state(init_key)
         obs_NO, env_state_N = jax.vmap(env.reset, in_axes=(None, 0))(env_params, jrandom.split(reset_key, num_envs))
@@ -70,7 +70,7 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
                        }
 
             if log_fn is not None:
-                jax.debug.callback(log_fn, seed_idx, metrics)
+                jax.debug.callback(log_fn, metrics)
 
             return (train_state, mem_state, env_state_N, last_obs_NO, last_done_N, key), metrics
 
@@ -84,11 +84,11 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
                                            config.DETERMINISTIC_EVAL)
 
             if log_fn is not None:
-                jax.debug.callback(log_fn, seed_idx, {"env_step": block_idx * config.EVAL_FREQ * num_envs * num_inner_steps,
-                                                      "eval/return_mean": returns_E.mean(),
-                                                      "eval/return_std": returns_E.std(),
-                                                      "eval/length_mean": lengths_E.mean(),
-                                                      })
+                jax.debug.callback(log_fn, {"env_step": block_idx * config.EVAL_FREQ * num_envs * num_inner_steps,
+                                            "eval/return_mean": returns_E.mean(),
+                                            "eval/return_std": returns_E.std(),
+                                            "eval/length_mean": lengths_E.mean(),
+                                            })
 
             return returns_E, lengths_E
 
@@ -104,7 +104,6 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
                                                                        jnp.arange(config.NUM_EVALS))
 
         return {"train_state": runner_state[0],
-                # V is the number of evaluations, NUM_EVALS + 1 with the one before training
                 "eval_returns": jnp.concatenate([init_returns_E[None], returns_VE]),
                 "eval_lengths": jnp.concatenate([init_lengths_E[None], lengths_VE]),
                 "eval_env_steps": jnp.arange(config.NUM_EVALS + 1) * config.EVAL_FREQ * num_envs * num_inner_steps,

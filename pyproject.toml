@@ -17,7 +17,10 @@ dependencies = [
     "tensorflow-probability>=0.25.0",
     "jax[cuda]==0.6.0",
     "gpjax>=0.12.2",
-    "bifurcagym @ git+ssh://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
+#    "bifurcagym @ git+ssh://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
+    "bifurcagym @ git+https://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
+    "distrax>=0.1.5",
+    "optuna>=5.1.0",
 ]
 
 requires-python = ">=3.11,<3.13"
@@ -82,8 +85,12 @@ distribution = false
  type = "find_links"
 
 
+[tool.pytest.ini_options]
+markers = ["slow: learning regression tests that train an agent to a known score"]
+
 [tool.pdm.scripts]
-test.cmd = "pytest -n auto --maxprocesses 8 --dist loadfile"
+test.cmd = "pytest -n auto --maxprocesses 8 --dist loadfile -m 'not slow'"
+test-all.cmd = "pytest -n auto --maxprocesses 8 --dist loadfile"
 # test.env = { JAX_PLATFORM_NAME = "cpu", JAX_DISABLE_MOST_OPTIMIZATIONS = "1" }
 # ruff lints and sorts imports only, no auto-formatter so hand-aligned layout is left alone
 lint.cmd = "ruff check ."
