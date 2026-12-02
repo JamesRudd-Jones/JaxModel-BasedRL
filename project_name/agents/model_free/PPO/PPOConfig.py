@@ -28,7 +28,8 @@ def get_PPO_config():
 
 
 def get_PPO_search_space(trial):
-    return {"LR": trial.suggest_float("LR", 1e-5, 1e-2, log=True),
+    return {"GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
+            "LR": trial.suggest_float("LR", 1e-5, 1e-2, log=True),
             "MAX_GRAD_NORM": trial.suggest_categorical("MAX_GRAD_NORM", [0.3, 0.5, 1.0, 2.0, 5.0]),
             "GAE_LAMBDA": trial.suggest_categorical("GAE_LAMBDA", [0.8, 0.9, 0.95, 0.98, 0.99]),
             "UPDATE_EPOCHS": trial.suggest_categorical("UPDATE_EPOCHS", [1, 4, 10, 20]),

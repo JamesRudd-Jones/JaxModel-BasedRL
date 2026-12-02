@@ -37,9 +37,15 @@ def get_search_space(agent_type: str):
     return search_space
 
 
+def fixed_keys(fixed_overrides: list[str]) -> set[str]:
+    return {override.partition("=")[0] for override in fixed_overrides}
+
+
 def make_objective(base_config, fixed_overrides: list[str], search_space, tuning_seeds: list[int]):
     def objective(trial: optuna.Trial) -> float:
-        overrides = list(fixed_overrides) + [f"{key}={value}" for key, value in search_space(trial).items()]
+        # --agent_config values stay fixed: a key given there is never taken from the trial
+        searched = {key: value for key, value in search_space(trial).items() if key not in fixed_keys(fixed_overrides)}
+        overrides = list(fixed_overrides) + [f"{key}={value}" for key, value in searched.items()]
         config, run = build(copy.deepcopy(base_config), overrides)
         jitted = jax.jit(run)
 
@@ -61,7 +67,8 @@ def make_objective(base_config, fixed_overrides: list[str], search_space, tuning
 def save_best(study: optuna.Study, path: Path, config, fixed_overrides: list[str], tuning_seeds: list[int]):
     best = study.best_trial
     path.write_text(json.dumps({"best_value": best.value,
-                                "best_params": best.params,
+                                "best_params": {key: value for key, value in best.params.items()
+                                                if key not in fixed_keys(fixed_overrides)},
                                 "best_seed_scores": best.user_attrs.get("seed_scores"),
                                 "fixed_overrides": list(fixed_overrides),
                                 "tuning_seeds": tuning_seeds,
