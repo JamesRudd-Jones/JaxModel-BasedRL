@@ -62,10 +62,11 @@ def derive(config):
 
 """
 Suffixes
-B - Batch size (replay buffer samples)
+B - Batch size (replay buffer samples, planner candidate sequences, model particles)
 E - Number of Episodes
+G - Number of gradient steps per update
 L - Episode Length/steps per update/Actions Per Plan
-S - Seq length if using trajectory buffer / Planning Horizon
+S - Seq length if using trajectory buffer / Planning Horizon 
 N - Number of Parallel Envs
 O - Observation Dim
 A - Action Dim
