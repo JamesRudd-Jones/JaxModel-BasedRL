@@ -10,7 +10,7 @@ from project_name import evaluation
 from project_name.agents.model_free.RANDOM.RANDOM import RANDOMAgent
 from project_name.agents.model_free.train_loop import make_train
 from project_name.config import derive, get_config
-from project_name.main import build, override_agent_config
+from project_name.main import build, override_agent_config, save_results
 from project_name.utils import import_agent
 
 
@@ -52,6 +52,33 @@ def test_import_agent_finds_each_family():
     assert import_agent("ZERO")[0] == "known_model"
     with pytest.raises(ValueError, match="found in 0 families"):
         import_agent("NOT_AN_AGENT")
+
+
+@pytest.mark.parametrize("agent_type", ["PPO", "SAC"])
+def test_float32_and_float64_networks_start_identical(agent_type):
+    """Only the arithmetic differs between network dtypes, the initial weights are the same float32 draws"""
+    params = {}
+    for dtype in ("float32", "float64"):
+        config, _ = build(tiny_config(AGENT_TYPE=agent_type, NETWORK_DTYPE=dtype))
+        env, env_params = bifurcagym.make(config.ENV_NAME, cont_state=True, cont_action=True, normalised=True,
+                                          autoreset=True, metrics=True)
+        agent = import_agent(agent_type)[1](env, env_params, config)
+        train_state, _ = agent.create_train_state(jrandom.key(0))
+        params[dtype] = train_state.params if agent_type == "PPO" else train_state.actor_state.params
+        assert {leaf.dtype for leaf in jax.tree.leaves(params[dtype])} == {jnp.dtype(dtype)}
+
+    for low, high in zip(jax.tree.leaves(params["float32"]), jax.tree.leaves(params["float64"]), strict=True):
+        np.testing.assert_array_equal(np.asarray(low, dtype=np.float64), np.asarray(high))
+
+
+def test_network_dtypes_save_to_different_folders(tmp_path):
+    out = {"eval_returns": np.zeros((2, 2)), "eval_lengths": np.zeros((2, 2)), "eval_env_steps": np.arange(2),
+           "metrics": {}}
+    paths = [save_results(tiny_config(RESULTS_DIR=str(tmp_path), NETWORK_DTYPE=dtype), out, {}) for dtype in
+             ("float32", "float64")]
+
+    assert paths[0].parent.name == "default"
+    assert paths[1].parent.name == "network_dtype=float64"
 
 
 # # # Loops

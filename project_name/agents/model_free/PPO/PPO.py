@@ -8,7 +8,7 @@ import optax
 
 from project_name.agents.model_free.model_free_base import ModelFreeBase
 from project_name.agents.model_free.PPO.network import ActorCritic
-from project_name.utils import MemoryState
+from project_name import utils
 
 
 class RunningStats(NamedTuple):
@@ -99,7 +99,7 @@ class PPOAgent(ModelFreeBase):
         self.raw_action_dtype = self.action_space.dtype if self.discrete_action else self.float_dtype
 
     def create_train_state(self, key):
-        params = self.network.init(key, jnp.zeros((1, self.obs_dim), dtype=self.network_dtype))
+        params = utils.init_params(self.network, key, jnp.zeros((1, self.obs_dim)))
         train_state = PPOTrainState.create(apply_fn=self.network.apply,
                                            params=params,
                                            tx=self.tx,
@@ -113,11 +113,11 @@ class PPOAgent(ModelFreeBase):
     def init_memory(self, num_envs):
         raw_shape = (num_envs,) if self.discrete_action else (num_envs, self.action_dim)
 
-        return MemoryState(hstate=jnp.zeros((num_envs, 1)),
-                           extras={"value": jnp.zeros(num_envs, dtype=self.float_dtype),
-                                   "log_prob": jnp.zeros(num_envs, dtype=self.float_dtype),
-                                   "raw_action": jnp.zeros(raw_shape, dtype=self.raw_action_dtype),
-                                   })
+        return utils.MemoryState(hstate=jnp.zeros((num_envs, 1)),
+                                 extras={"value": jnp.zeros(num_envs, dtype=self.float_dtype),
+                                         "log_prob": jnp.zeros(num_envs, dtype=self.float_dtype),
+                                         "raw_action": jnp.zeros(raw_shape, dtype=self.raw_action_dtype),
+                                         })
 
     def _env_action(self, raw_action):
         if self.discrete_action:

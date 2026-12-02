@@ -157,7 +157,9 @@ def build(config, agent_overrides: list[str] = ()):
 
 def save_results(config, out, timings, agent_overrides=()):
     env_kwargs = [f"{key}={value}" for key, value in sorted(config.ENV_KWARGS.items())]
-    overrides_dir = "_".join(env_kwargs + sorted(agent_overrides)) or "default"
+    # a non default network dtype gets its own folder, so the two arms of a dtype study do not overwrite each other
+    network_dtype = [f"network_dtype={config.NETWORK_DTYPE}"] if config.NETWORK_DTYPE != "float32" else []
+    overrides_dir = "_".join(env_kwargs + network_dtype + sorted(agent_overrides)) or "default"
     run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE / overrides_dir
     run_dir.mkdir(parents=True, exist_ok=True)
     stem = f"seed{config.SEED}"
