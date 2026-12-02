@@ -92,7 +92,6 @@ def parse_env_kwargs(pairs: list[str]) -> dict:
 
 
 def override_agent_config(agent_config, overrides: list[str]):
-    # PLANNER=mppi brings that planner's defaults (e.g. MPPI's one white noise iteration), other overrides go on top
     planner = next((value for key, _, value in (o.partition("=") for o in overrides) if key == "PLANNER"), None)
     if planner is not None and "PLANNER" in agent_config:
         agent_config.update(planners.get_planner_config(planner))
@@ -160,7 +159,6 @@ def build(config, agent_overrides: list[str] = ()):
 
 def save_results(config, out, timings, agent_overrides=()):
     env_kwargs = [f"{key}={value}" for key, value in sorted(config.ENV_KWARGS.items())]
-    # a non default network dtype gets its own folder, so the two arms of a dtype study do not overwrite each other
     network_dtype = [f"network_dtype={config.NETWORK_DTYPE}"] if config.NETWORK_DTYPE != "float32" else []
     overrides_dir = "_".join(env_kwargs + network_dtype + sorted(agent_overrides)) or "default"
     run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE / overrides_dir
