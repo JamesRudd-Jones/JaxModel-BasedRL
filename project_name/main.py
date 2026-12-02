@@ -16,6 +16,7 @@ import bifurcagym
 from project_name.agents.known_model.run_loop import make_run
 from project_name.agents.model_free.train_loop import make_train
 from project_name.config import derive, get_config
+from project_name import planners
 from project_name import utils
 
 
@@ -91,6 +92,11 @@ def parse_env_kwargs(pairs: list[str]) -> dict:
 
 
 def override_agent_config(agent_config, overrides: list[str]):
+    # PLANNER=mppi brings that planner's defaults (e.g. MPPI's one white noise iteration), other overrides go on top
+    planner = next((value for key, _, value in (o.partition("=") for o in overrides) if key == "PLANNER"), None)
+    if planner is not None and "PLANNER" in agent_config:
+        agent_config.update(planners.get_planner_config(planner))
+
     for override in overrides:
         key, sep, value = override.partition("=")
 

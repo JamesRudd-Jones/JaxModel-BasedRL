@@ -4,7 +4,7 @@ from project_name.planners import get_planner_search_space
 
 def get_ORACLE_config():
     """
-    icem with WEIGHTING="softmax" for MPPI
+    iCEM / MPPI: PLANNER="icem" (default) or "mppi"
     """
     return get_planner_config("icem")
 

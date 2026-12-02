@@ -19,13 +19,15 @@ def lqr_gain(A, B, Q, R):
 
 class LQRAgent(KnownModelBase):
     """
-    LQR about the env's target_obs, linearised once through generative_step with the zero action. With a finite
-    GATE_RADIUS it becomes OGY chaos control: zero action until the orbit wanders within the radius of the target
+    LQR / OGY about the env's target_obs, linearised once through generative_step with the zero action. OGY=False
+    controls everywhere, OGY=True only within OGY_RADIUS of the target, zero action until the orbit wanders that close
     """
 
     def __init__(self, env, env_params, config):
         super().__init__(env, env_params, config)
         agent_config = self.agent_config
+
+        self.control_radius = agent_config.OGY_RADIUS if agent_config.OGY else float("inf")
 
         u_star_A = analysis.zero_action(env, env_params)
 
@@ -69,7 +71,7 @@ class LQRAgent(KnownModelBase):
         dx_NO = self.deviation(obs_NO)
         action_NA = self.u_star_A - dx_NO @ self.K_AO.T
         action_NA = jnp.clip(action_NA, self.action_space.low, self.action_space.high)
-        near_N = jnp.linalg.norm(dx_NO, axis=-1) < self.agent_config.GATE_RADIUS
+        near_N = jnp.linalg.norm(dx_NO, axis=-1) < self.control_radius
         action_NA = jnp.where(near_N[:, None], action_NA, self.u_star_A)
 
         return mem_state, action_NA.astype(self.action_space.dtype)
