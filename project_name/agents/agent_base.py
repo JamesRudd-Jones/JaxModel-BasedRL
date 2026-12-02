@@ -1,6 +1,7 @@
 from typing import Any, Tuple
 
 import chex
+import jax
 import jax.numpy as jnp
 
 from project_name.utils import MemoryState
@@ -24,6 +25,12 @@ class AgentBase:
         self.discrete_action = not hasattr(self.action_space, "low")
         self.action_dim = 1 if self.discrete_action else self.action_space.shape[0]
         self.num_action_choices = self.action_space.n if self.discrete_action else None
+
+        # obs may be float64 from chaotic envs, however networks and everything the agent learns run under network_dtype
+        self.network_dtype = jnp.dtype(config.NETWORK_DTYPE)
+
+        if self.network_dtype == jnp.float64 and not jax.config.jax_enable_x64:
+            raise ValueError("NETWORK_DTYPE=float64 needs x64")
 
     def create_train_state(self, key: chex.PRNGKey) -> Tuple[Any, MemoryState]:
         raise NotImplementedError

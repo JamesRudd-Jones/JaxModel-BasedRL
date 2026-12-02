@@ -5,7 +5,7 @@
 groups = ["default", "dev"]
 strategy = ["inherit_metadata"]
 lock_version = "4.5.0"
-content_hash = "sha256:0714c0857e0daf0f2228f2a0037e7b4a4df71018245e5e05e6fe39840297ee1d"
+content_hash = "sha256:9f376fd059009776ade54caceca013b4cf2cc8c98ff065e835b99a960c6c5052"
 
 [[metadata.targets]]
 requires_python = ">=3.11,<3.13"
@@ -955,6 +955,26 @@ groups = ["dev"]
 files = [
     {file = "filelock-4.3.2-py3-none-any.whl", hash = "sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b"},
     {file = "filelock-4.3.2.tar.gz", hash = "sha256:4f0a21c70447782453c06bb20a9863ee385ead1abaef22049af79289496851b3"},
+]
+
+[[package]]
+name = "flashbax"
+version = "0.1.3"
+requires_python = ">=3.9"
+summary = "Flashbax is an experience replay library oriented around JAX. Tailored to integrate seamlessly with JAX's Just-In-Time (JIT) compilation."
+groups = ["default"]
+dependencies = [
+    "chex>=0.1.8",
+    "flax>=0.6.11",
+    "jax>=0.4.25",
+    "jaxlib>=0.4.20",
+    "numpy>=1.19.5",
+    "tensorstore>=0.1.51",
+    "typing-extensions>=4.6.0",
+]
+files = [
+    {file = "flashbax-0.1.3-py3-none-any.whl", hash = "sha256:798b0056dd0f525269ad9689a402dd0a515db7cb6976c761aa95004ff37e9697"},
+    {file = "flashbax-0.1.3.tar.gz", hash = "sha256:3792972973169d455188451dd3f93a0ab37004bb122bb256a323927daaca9a3e"},
 ]
 
 [[package]]

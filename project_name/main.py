@@ -25,6 +25,7 @@ _ENV_KWARGS = flags.DEFINE_list("env_kwargs", [], "BifurcaGym env kwargs as KEY=
 _CONT_STATE = flags.DEFINE_boolean("cont_state", None, "Continuous state variant")
 _CONT_ACTION = flags.DEFINE_boolean("cont_action", None, "Continuous action variant")
 _NORMALISED = flags.DEFINE_boolean("normalised", None, "Normalise obs and actions onto [-1, 1]")
+_NETWORK_DTYPE = flags.DEFINE_enum("network_dtype", None, ["float32", "float64"], "Precision of the agent's networks")
 _AGENT_TYPE = flags.DEFINE_string("agent_type", None, "Agent folder name, e.g. PPO")
 _AGENT_CONFIG = flags.DEFINE_list("agent_config", [], "Agent config overrides as KEY=VALUE, e.g. LR=0.01,GAMMA=0.95")
 _TOTAL_TIMESTEPS = flags.DEFINE_integer("total_timesteps", None, "Env steps across all envs")
@@ -42,6 +43,7 @@ _CONFIG_FLAGS = {"SEED": _SEED,
                  "CONT_STATE": _CONT_STATE,
                  "CONT_ACTION": _CONT_ACTION,
                  "NORMALISED": _NORMALISED,
+                 "NETWORK_DTYPE": _NETWORK_DTYPE,
                  "AGENT_TYPE": _AGENT_TYPE,
                  "TOTAL_TIMESTEPS": _TOTAL_TIMESTEPS,
                  "NUM_ENVS": _NUM_ENVS,

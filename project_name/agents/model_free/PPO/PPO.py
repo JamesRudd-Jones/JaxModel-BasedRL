@@ -74,7 +74,8 @@ class PPOAgent(ModelFreeBase):
         self.network = ActorCritic(action_dim=self.num_action_choices if self.discrete_action else self.action_dim,
                                    discrete=self.discrete_action,
                                    hidden_size=agent_config.HIDDEN_SIZE,
-                                   activation=agent_config.ACTIVATION)
+                                   activation=agent_config.ACTIVATION,
+                                   dtype=self.network_dtype)
 
         self.batch_size = config.NUM_ENVS * config.NUM_INNER_STEPS
 
@@ -94,11 +95,11 @@ class PPOAgent(ModelFreeBase):
         self.tx = optax.chain(optax.clip_by_global_norm(agent_config.MAX_GRAD_NORM),
                               optax.adam(learning_rate, eps=agent_config.ADAM_EPS))
 
-        self.float_dtype = jnp.zeros(()).dtype  # checks if x64 if using chaotic things
+        self.float_dtype = self.network_dtype
         self.raw_action_dtype = self.action_space.dtype if self.discrete_action else self.float_dtype
 
     def create_train_state(self, key):
-        params = self.network.init(key, jnp.zeros((1, self.obs_dim)))
+        params = self.network.init(key, jnp.zeros((1, self.obs_dim), dtype=self.network_dtype))
         train_state = PPOTrainState.create(apply_fn=self.network.apply,
                                            params=params,
                                            tx=self.tx,

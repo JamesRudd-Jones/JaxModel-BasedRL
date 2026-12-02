@@ -21,6 +21,7 @@ dependencies = [
     "bifurcagym @ git+https://git@github.com/JamesRudd-Jones/BifurcaGym.git@main",
     "distrax>=0.1.5",
     "optuna>=5.1.0",
+    "flashbax>=0.1.3",
 ]
 
 requires-python = ">=3.11,<3.13"

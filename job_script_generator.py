@@ -781,28 +781,19 @@ def sweep(env_names, agent_types, seeds, agent_configs=None, **fixed):
     return config
 
 
-# gamma study: effective horizons 1 / (1 - gamma) of 2 to 512 steps, against each env's Lyapunov time (PLAN.md)
-GAMMA_STUDY_GAMMAS = [f"GAMMA={1 - 1 / horizon}" for horizon in (2, 4, 8, 16, 32, 64, 128, 256, 512)]
-GAMMA_STUDY_SEEDS = [2000, 2001, 2002]  # study seeds, apart from tuning (1000+) and reporting seeds
-
-
 def get_sweep_config(smoke_test, cluster, gpu):
     if smoke_test:  # small task to check image and drivers on the cluster, float64 Lorenz with a gamma override
-        return sweep(["Rossler-v0"], ["PPO"], [GAMMA_STUDY_SEEDS[0]], ["GAMMA=0.9"], total_timesteps=32768,
+        return sweep(["Rossler-v0"], ["PPO"], ["GAMMA=0.9"], total_timesteps=32768,
                      env_kwargs="random_start=True")
 
     # can also return a list of sweep(...) calls, generate_from_ml_collections concatenates them
     return [sweep(["LogisticMap-v0", "HenonMap-v0", "StandardMap-v0", "Chua-v0", "Pendulum-v0"],
-                  ["PPO"],
-                  GAMMA_STUDY_SEEDS,
-                  GAMMA_STUDY_GAMMAS),
+                  ["PPO"]),
             # fixed starts by default (DoubleGyre's is kept for the L4DC experiments), random so episodes differ
             sweep(["DoubleGyreFlow-v0", "Lorenz63-v0", "Rossler-v0"],
                   ["PPO"],
-                  GAMMA_STUDY_SEEDS,
-                  GAMMA_STUDY_GAMMAS,
                   env_kwargs="random_start=True"),
-            sweep(["CartPole-v0"], ["PPO"], GAMMA_STUDY_SEEDS, GAMMA_STUDY_GAMMAS, nocont_action=True),
+            sweep(["CartPole-v0"], ["PPO"], nocont_action=True),
             ]
 
 
