@@ -310,7 +310,7 @@ version = "0.1.0"
 requires_python = ">=3.11,<3.13"
 git = "https://git@github.com/JamesRudd-Jones/BifurcaGym.git"
 ref = "main"
-revision = "df31c1a314fa61584ba93172208958a38c29bd56"
+revision = "4f9172df32fc97d7ecec6fcee04ad3eb2366bcc0"
 summary = "A JAX benchmark of reinforcement learning and control environments with chaotic dynamics"
 groups = ["default"]
 dependencies = [
