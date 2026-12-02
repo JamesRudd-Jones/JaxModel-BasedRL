@@ -1,12 +1,12 @@
 import jax
 import jax.numpy as jnp
 import jax.random as jrandom
-from project_name.OLD.utils_old import PlotTuple, make_normalised_plot_fn
-from project_name.OLD import utils_old
+from OLD.utils_old import PlotTuple, make_normalised_plot_fn
+from OLD import utils_old
 import logging
 from functools import partial
 import time
-from project_name.OLD.utils_plots_old import plotters
+from OLD.utils_plots_old import plotters
 from jaxtyping import install_import_hook
 from jax.experimental import checkify
 import bifurcagym

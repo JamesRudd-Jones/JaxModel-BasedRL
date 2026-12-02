@@ -4,7 +4,7 @@ import jax.random as jrandom
 import os
 import importlib
 from typing import NamedTuple
-from project_name.OLD.utils_plots_old import make_plot_obs, scatter, plot
+from OLD.utils_plots_old import make_plot_obs, scatter, plot
 import neatplot
 from functools import partial
 import logging
@@ -61,7 +61,7 @@ def import_class_from_folder(folder_name):
         raise TypeError("folder_name must be a string.")
 
     # Check for multiple potential entries
-    potential_path = os.path.join(os.curdir, "project_name", "../agents",
+    potential_path = os.path.join(os.curdir, "project_name", "../project_name/agents",
                                   folder_name)  # TODO the project_name addition ain't great
 
     if os.path.isdir(potential_path) and os.path.exists(os.path.join(potential_path, f"{folder_name}.py")):

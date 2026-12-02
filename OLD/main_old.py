@@ -1,6 +1,6 @@
 from absl import app
-from project_name.OLD.training_loop_old import run_train
-from project_name.OLD.config_old import get_config  # TODO dodge need to know how to fix this
+from OLD.training_loop_old import run_train
+from OLD.config_old import get_config  # TODO dodge need to know how to fix this
 import jax
 import logging
 
