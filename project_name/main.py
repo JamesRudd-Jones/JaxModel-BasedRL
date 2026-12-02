@@ -143,14 +143,11 @@ def build(config, agent_overrides: list[str] = ()):
 
     log_fn = make_log_fn(config)
 
-    if family == "model_free":
+    if family in ("model_free", "model_based"):
         run = make_train(config, agent, train_env, eval_env, env_params, log_fn)
 
-    elif family == "known_model":
-        run = make_run(config, agent, eval_env, env_params, log_fn)
-
     else:
-        raise NotImplementedError("The model based loop comes with the PETS port")
+        run = make_run(config, agent, eval_env, env_params, log_fn)
 
     return config, run
 
