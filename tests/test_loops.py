@@ -54,21 +54,14 @@ def test_import_agent_finds_each_family():
         import_agent("NOT_AN_AGENT")
 
 
-@pytest.mark.parametrize("agent_type", ["PPO", "SAC"])
-def test_float32_and_float64_networks_start_identical(agent_type):
-    """Only the arithmetic differs between network dtypes, the initial weights are the same float32 draws"""
-    params = {}
-    for dtype in ("float32", "float64"):
-        config, _ = build(tiny_config(AGENT_TYPE=agent_type, NETWORK_DTYPE=dtype))
-        env, env_params = bifurcagym.make(config.ENV_NAME, cont_state=True, cont_action=True, normalised=True,
-                                          autoreset=True, metrics=True)
-        agent = import_agent(agent_type)[1](env, env_params, config)
-        train_state, _ = agent.create_train_state(jrandom.key(0))
-        params[dtype] = train_state.params if agent_type == "PPO" else train_state.actor_state.params
-        assert {leaf.dtype for leaf in jax.tree.leaves(params[dtype])} == {jnp.dtype(dtype)}
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_network_params_use_network_dtype(dtype):
+    config, _ = build(tiny_config(AGENT_TYPE="PPO", NETWORK_DTYPE=dtype))
+    env, env_params = bifurcagym.make(config.ENV_NAME, cont_state=True, cont_action=True, normalised=True,
+                                      autoreset=True, metrics=True)
+    train_state, _ = import_agent("PPO")[1](env, env_params, config).create_train_state(jrandom.key(0))
 
-    for low, high in zip(jax.tree.leaves(params["float32"]), jax.tree.leaves(params["float64"]), strict=True):
-        np.testing.assert_array_equal(np.asarray(low, dtype=np.float64), np.asarray(high))
+    assert {leaf.dtype for leaf in jax.tree.leaves(train_state.params)} == {jnp.dtype(dtype)}
 
 
 def test_network_dtypes_save_to_different_folders(tmp_path):

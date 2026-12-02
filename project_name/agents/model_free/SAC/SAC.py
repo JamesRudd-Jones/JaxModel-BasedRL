@@ -90,11 +90,11 @@ class SACAgent(ModelFreeBase):
         obs_BO = jnp.zeros((1, self.obs_dim), dtype=self.network_dtype)
         action_BA = jnp.zeros((1, self.action_dim), dtype=self.network_dtype)
 
-        critic_params = utils.init_params(self.critic, critic_key, obs_BO, action_BA)
+        critic_params = self.critic.init(critic_key, obs_BO, action_BA)
         log_alpha = jnp.log(jnp.asarray(self.agent_config.INIT_ALPHA, dtype=self.network_dtype))
 
         train_state = SACTrainState(actor_state=TrainState.create(apply_fn=self.actor.apply,
-                                                                  params=utils.init_params(self.actor, actor_key, obs_BO),
+                                                                  params=self.actor.init(actor_key, obs_BO),
                                                                   tx=self.tx),
                                     critic_state=utils.TrainStateExt.create(apply_fn=self.critic.apply,
                                                                             params=critic_params,

@@ -18,17 +18,6 @@ def polyak_update(target_params, online_params, tau: float):
     return jax.tree.map(lambda target, online: (1.0 - tau) * target + tau * online, target_params, online_params)
 
 
-def init_params(module, key, *inputs):
-    """
-    Draws the initial weights in float32 regardless of module.dtype, then casts. float32 values are exact in float64,
-    so float32 and float64 runs from the same seed start from identical networks and differ only in their arithmetic
-    """
-    float32_module = module.clone(dtype=jnp.float32)
-    params = float32_module.init(key, *(jnp.asarray(x, dtype=jnp.float32) for x in inputs))
-
-    return jax.tree.map(lambda param: param.astype(module.dtype), params)
-
-
 class MemoryState(NamedTuple):
     hstate: jnp.ndarray
     extras: Mapping[str, jnp.ndarray]

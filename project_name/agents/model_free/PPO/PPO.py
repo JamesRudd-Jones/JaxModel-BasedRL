@@ -99,7 +99,7 @@ class PPOAgent(ModelFreeBase):
         self.raw_action_dtype = self.action_space.dtype if self.discrete_action else self.float_dtype
 
     def create_train_state(self, key):
-        params = utils.init_params(self.network, key, jnp.zeros((1, self.obs_dim)))
+        params = self.network.init(key, jnp.zeros((1, self.obs_dim), dtype=self.network_dtype))
         train_state = PPOTrainState.create(apply_fn=self.network.apply,
                                            params=params,
                                            tx=self.tx,
