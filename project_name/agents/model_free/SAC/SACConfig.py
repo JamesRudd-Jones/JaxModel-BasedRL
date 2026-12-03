@@ -20,6 +20,7 @@ def get_SAC_config():
     config.LOG_STD_MAX = 2.0
 
     config.HIDDEN_SIZE = 256
+    config.NETWORK_DTYPE = "float32"
 
     return config
 

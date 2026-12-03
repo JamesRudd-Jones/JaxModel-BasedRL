@@ -23,6 +23,7 @@ def get_PPO_config():
 
     config.HIDDEN_SIZE = 64
     config.ACTIVATION = "tanh"
+    config.NETWORK_DTYPE = "float32"
 
     return config
 

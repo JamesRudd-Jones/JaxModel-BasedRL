@@ -54,9 +54,15 @@ def test_import_agent_finds_each_family():
         import_agent("NOT_AN_AGENT")
 
 
+def test_network_dtype_is_set_per_algorithm():
+    assert import_agent("PPO")[2]().NETWORK_DTYPE == "float32"
+    assert import_agent("SHAC")[2]().NETWORK_DTYPE == "float64"  # differentiates through the env
+    assert "NETWORK_DTYPE" not in import_agent("RANDOM")[2]()
+
+
 @pytest.mark.parametrize("dtype", ["float32", "float64"])
 def test_network_params_use_network_dtype(dtype):
-    config, _ = build(tiny_config(AGENT_TYPE="PPO", NETWORK_DTYPE=dtype))
+    config, _ = build(tiny_config(AGENT_TYPE="PPO"), [f"NETWORK_DTYPE={dtype}"])
     env, env_params = bifurcagym.make(config.ENV_NAME, cont_state=True, cont_action=True, normalised=True,
                                       autoreset=True, metrics=True)
     train_state, _ = import_agent("PPO")[1](env, env_params, config).create_train_state(jrandom.key(0))
@@ -64,14 +70,14 @@ def test_network_params_use_network_dtype(dtype):
     assert {leaf.dtype for leaf in jax.tree.leaves(train_state.params)} == {jnp.dtype(dtype)}
 
 
-def test_network_dtypes_save_to_different_folders(tmp_path):
+def test_network_dtype_overrides_save_to_their_own_folder(tmp_path):
     out = {"eval_returns": np.zeros((2, 2)), "eval_lengths": np.zeros((2, 2)), "eval_env_steps": np.arange(2),
            "metrics": {}}
-    paths = [save_results(tiny_config(RESULTS_DIR=str(tmp_path), NETWORK_DTYPE=dtype), out, {}) for dtype in
-             ("float32", "float64")]
+    config = tiny_config(RESULTS_DIR=str(tmp_path))
+    paths = [save_results(config, out, {}, overrides) for overrides in ([], ["NETWORK_DTYPE=float64"])]
 
     assert paths[0].parent.name == "default"
-    assert paths[1].parent.name == "network_dtype=float64"
+    assert paths[1].parent.name == "NETWORK_DTYPE=float64"
 
 
 # # # Loops

@@ -799,7 +799,8 @@ def get_sweep_config(smoke_test, cluster, gpu):
 
 if __name__ == "__main__":
     project_name = "Model-BasedRL"  # name of project dir on cluster
-    job_name = "gamma_study"  # name of job dir on cluster
+    # job_name = "gamma_study"  # name of job dir on cluster
+    job_name = "pets_gpu_test"  # name of job dir on cluster
     module_name = "project_name"  # name of module aka highest level folder of code
     file_to_run = "main"  # which file to run from module
     image_tag = "cuda"  # extra tag for .sif file for using GPU or nada
@@ -822,17 +823,18 @@ if __name__ == "__main__":
     if cluster_name == "milk":  # separate folder so milk's checkpoints don't overwrite beaker's when fetched
         job_name = f"{job_name}_milk"
 
-    gpu = False
-    # gpu = True
+    # gpu = False
+    gpu = True
     gpu_count = 1  # how many GPUs to use if any
-    specific_gpu = None                        # GPU name
+    # specific_gpu = None                        # GPU name
+    specific_gpu = "rtx2080ti|rtx2080"  # PETS GPU test, the milk and sml Turing cards
     # specific_gpu = "titanv|rtx2080ti|rtx2080"  # GPU names for milk
     # specific_gpu = "EF"                        # GPU names for myriad
     # specific_gpu = "(rtx3090|rtx4090)"         # GPU names for beaker
     # specific_gpu = select_gpus(cluster, min_memory_gb=24, dtypes=("bf16",), gpu_count=gpu_count)
 
-    # mem_size = "15G" # milk has 32G for 2 GPUs
-    mem_size = "4G"  # CPU gamma study runs are small
+    mem_size = "15G" # milk has 32G for 2 GPUs
+    # mem_size = "4G"  # CPU gamma study runs are small
 
     # which [resources.*] from clusters.toml to push / bind into the job / fetch
     use_resources = ["hf_cache",
@@ -846,8 +848,8 @@ if __name__ == "__main__":
     gold_job = False  # priority access for running jobs, only currently for Myriad
     # gold_job = True
 
-    build_singularity_bool = False  # whether to build a local singularity image or not
-    # build_singularity_bool = True
+    # build_singularity_bool = False  # whether to build a local singularity image or not
+    build_singularity_bool = True  # rebuild for flashbax and BifurcaGym 4f9172d (target_obs) in pdm.lock
 
     no_cache = False  # True forces a clean docker rebuild
     # no_cache = True

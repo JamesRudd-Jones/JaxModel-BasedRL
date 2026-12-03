@@ -18,6 +18,7 @@ def get_DQN_config():
     config.EXPLORATION_FRACTION = 0.5  # of TOTAL_TIMESTEPS over which epsilon falls linearly from START_E to END_E
 
     config.HIDDEN_SIZE = 128
+    config.NETWORK_DTYPE = "float32"
 
     return config
 

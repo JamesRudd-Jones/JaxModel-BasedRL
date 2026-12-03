@@ -13,6 +13,8 @@ def make_run(config, agent, eval_env, env_params, log_fn: Callable | None = None
     Set agent.trains to False for controllers with no learning
     """
     num_evals = config.NUM_EVALS if agent.trains else 0
+    # SHAC/APG fits step NUM_ENVS envs for NUM_INNER_STEPS each
+    steps_per_block = config.EVAL_FREQ * config.NUM_ENVS * config.NUM_INNER_STEPS
 
     def run(key: chex.PRNGKey):
         init_key, fit_key, eval_key = jrandom.split(key, 3)
@@ -28,7 +30,7 @@ def make_run(config, agent, eval_env, env_params, log_fn: Callable | None = None
                                            config.DETERMINISTIC_EVAL)
 
             if log_fn is not None:
-                jax.debug.callback(log_fn, {"env_step": block_idx * config.EVAL_FREQ,
+                jax.debug.callback(log_fn, {"env_step": block_idx * steps_per_block,
                                             "eval/return_mean": returns_E.mean(),
                                             "eval/return_std": returns_E.std(),
                                             "eval/length_mean": lengths_E.mean(),
@@ -49,7 +51,7 @@ def make_run(config, agent, eval_env, env_params, log_fn: Callable | None = None
         return {"train_state": train_state,
                 "eval_returns": jnp.concatenate([init_returns_E[None], returns_VE]),
                 "eval_lengths": jnp.concatenate([init_lengths_E[None], lengths_VE]),
-                "eval_env_steps": jnp.arange(num_evals + 1) * config.EVAL_FREQ,  # fit steps for known model agents
+                "eval_env_steps": jnp.arange(num_evals + 1) * steps_per_block,
                 "metrics": jax.tree.map(lambda x: x.reshape(-1), fit_info),
                 }
 

@@ -26,7 +26,6 @@ _ENV_KWARGS = flags.DEFINE_list("env_kwargs", [], "BifurcaGym env kwargs as KEY=
 _CONT_STATE = flags.DEFINE_boolean("cont_state", None, "Continuous state variant")
 _CONT_ACTION = flags.DEFINE_boolean("cont_action", None, "Continuous action variant")
 _NORMALISED = flags.DEFINE_boolean("normalised", None, "Normalise obs and actions onto [-1, 1]")
-_NETWORK_DTYPE = flags.DEFINE_enum("network_dtype", None, ["float32", "float64"], "Precision of the agent's networks")
 _AGENT_TYPE = flags.DEFINE_string("agent_type", None, "Agent folder name, e.g. PPO")
 _AGENT_CONFIG = flags.DEFINE_list("agent_config", [], "Agent config overrides as KEY=VALUE, e.g. LR=0.01,GAMMA=0.95")
 _TOTAL_TIMESTEPS = flags.DEFINE_integer("total_timesteps", None, "Env steps across all envs")
@@ -44,7 +43,6 @@ _CONFIG_FLAGS = {"SEED": _SEED,
                  "CONT_STATE": _CONT_STATE,
                  "CONT_ACTION": _CONT_ACTION,
                  "NORMALISED": _NORMALISED,
-                 "NETWORK_DTYPE": _NETWORK_DTYPE,
                  "AGENT_TYPE": _AGENT_TYPE,
                  "TOTAL_TIMESTEPS": _TOTAL_TIMESTEPS,
                  "NUM_ENVS": _NUM_ENVS,
@@ -116,7 +114,7 @@ def override_agent_config(agent_config, overrides: list[str]):
 def build(config, agent_overrides: list[str] = ()):
     family, agent_class, get_agent_config = utils.import_agent(config.AGENT_TYPE)
     config.AGENT_CONFIG = override_agent_config(get_agent_config(), agent_overrides)
-    config = derive(config)
+    config = derive(agent_class.adjust_run_config(config))
 
     def make(autoreset: bool, metrics: bool):
         return bifurcagym.make(config.ENV_NAME,
@@ -159,8 +157,7 @@ def build(config, agent_overrides: list[str] = ()):
 
 def save_results(config, out, timings, agent_overrides=()):
     env_kwargs = [f"{key}={value}" for key, value in sorted(config.ENV_KWARGS.items())]
-    network_dtype = [f"network_dtype={config.NETWORK_DTYPE}"] if config.NETWORK_DTYPE != "float32" else []
-    overrides_dir = "_".join(env_kwargs + network_dtype + sorted(agent_overrides)) or "default"
+    overrides_dir = "_".join(env_kwargs + sorted(agent_overrides)) or "default"
     run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE / overrides_dir
     run_dir.mkdir(parents=True, exist_ok=True)
     stem = f"seed{config.SEED}"

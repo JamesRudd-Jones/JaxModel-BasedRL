@@ -13,10 +13,6 @@ def get_config():
     config.NORMALISED = True
     config.ENV_KWARGS = config_dict.ConfigDict()
 
-    # Envs may run in float64, but neural networks are smooth and thus we do not need this amount of precision for the
-    # cost of the computational overhead. float64 is there for methods that take gradients through the env
-    config.NETWORK_DTYPE = "float32"
-
     config.AGENT_TYPE = "RANDOM"
     config.AGENT_CONFIG = config_dict.ConfigDict()  # filled by main from get_<ALG>_config
 

@@ -26,11 +26,15 @@ class AgentBase:
         self.action_dim = 1 if self.discrete_action else self.action_space.shape[0]
         self.num_action_choices = self.action_space.n if self.discrete_action else None
 
-        # obs may be float64 from chaotic envs, however networks and everything the agent learns run under network_dtype
-        self.network_dtype = jnp.dtype(config.NETWORK_DTYPE)
+        if "NETWORK_DTYPE" in self.agent_config:
+            self.network_dtype = jnp.dtype(self.agent_config.NETWORK_DTYPE)
 
-        if self.network_dtype == jnp.float64 and not jax.config.jax_enable_x64:
-            raise ValueError("NETWORK_DTYPE=float64 needs x64")
+            if self.network_dtype == jnp.float64 and not jax.config.jax_enable_x64:
+                raise ValueError("NETWORK_DTYPE=float64 needs x64")
+
+    @staticmethod
+    def adjust_run_config(config):
+        return config
 
     def create_train_state(self, key: chex.PRNGKey) -> Tuple[Any, MemoryState]:
         raise NotImplementedError
