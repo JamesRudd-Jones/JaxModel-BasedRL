@@ -136,6 +136,30 @@ class PPOAgent(ModelFreeBase):
 
         return mem_state._replace(extras=extras), self._env_action(raw_action)
 
+    def _next_values(self, params, traj_batch_LN):
+        return self.network.apply(params, traj_batch_LN.next_obs)[1]
+
+    def _rollout_batch(self, traj_batch_LN, advantages_LN, targets_LN):
+        extras = traj_batch_LN.mem_state.extras
+
+        return {"obs": traj_batch_LN.obs,
+                "raw_action": extras["raw_action"],
+                "log_prob": extras["log_prob"],
+                "value": extras["value"],
+                "advantage": advantages_LN,
+                "target": targets_LN,
+                }
+
+    def _minibatches(self, batch_LN, key):
+        batch = jax.tree.map(lambda x: x.reshape((self.batch_size,) + x.shape[2:]), batch_LN)
+        permutation = jrandom.permutation(key, self.batch_size)
+
+        return jax.tree.map(lambda x: x[permutation].reshape((self.agent_config.NUM_MINIBATCHES, self.minibatch_size)
+                                                            + x.shape[1:]), batch)
+
+    def _policy_value(self, params, minibatch):
+        return self.network.apply(params, minibatch["obs"])
+
     def update(self, train_state, mem_state, traj_batch_LN, key):
         agent_config = self.agent_config
         extras = traj_batch_LN.mem_state.extras
@@ -151,7 +175,7 @@ class PPOAgent(ModelFreeBase):
                                                               agent_config.REWARD_CLIP)
             train_state = train_state.replace(return_N=return_N, reward_stats=reward_stats)
 
-        _, next_value_LN = train_state.apply_fn(train_state.params, traj_batch_LN.next_obs)
+        next_value_LN = self._next_values(train_state.params, traj_batch_LN)
         advantages_LN, targets_LN = calculate_gae(reward_LN,
                                                   extras["value"],
                                                   next_value_LN,
@@ -160,17 +184,10 @@ class PPOAgent(ModelFreeBase):
                                                   agent_config.GAMMA,
                                                   agent_config.GAE_LAMBDA)
 
-        batch = {"obs": traj_batch_LN.obs,
-                 "raw_action": extras["raw_action"],
-                 "log_prob": extras["log_prob"],
-                 "value": extras["value"],
-                 "advantage": advantages_LN,
-                 "target": targets_LN,
-                 }
-        batch = jax.tree.map(lambda x: x.reshape((self.batch_size,) + x.shape[2:]), batch)
+        batch_LN = self._rollout_batch(traj_batch_LN, advantages_LN, targets_LN)
 
         def _loss_fn(params, minibatch):
-            pi, value = train_state.apply_fn(params, minibatch["obs"])
+            pi, value = self._policy_value(params, minibatch)
             log_prob = pi.log_prob(minibatch["raw_action"])
 
             value_loss = jnp.square(value - minibatch["target"])
@@ -211,11 +228,7 @@ class PPOAgent(ModelFreeBase):
             return train_state.apply_gradients(grads=grads), aux
 
         def _epoch(train_state, epoch_key):
-            permutation = jrandom.permutation(epoch_key, self.batch_size)
-            minibatches = jax.tree.map(lambda x: x[permutation].reshape((agent_config.NUM_MINIBATCHES,
-                                                                        self.minibatch_size) + x.shape[1:]), batch)
-
-            return jax.lax.scan(_minibatch_update, train_state, minibatches)
+            return jax.lax.scan(_minibatch_update, train_state, self._minibatches(batch_LN, epoch_key))
 
         train_state, aux = jax.lax.scan(_epoch, train_state, jrandom.split(key, agent_config.UPDATE_EPOCHS))
         info = {name: value.mean() for name, value in aux.items()}

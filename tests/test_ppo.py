@@ -93,8 +93,9 @@ def test_ppo_runs_and_reports_finite_losses(env_name, cont_action):
 @pytest.mark.slow
 def test_ppo_solves_cartpole():
     """
-    Learning regression: CleanRL's PPO reaches balance CartPole's 500 step ceiling within 500k steps. Measured 3 December
-    2026, seed 0, continuous: 500 from 300k. Discrete (0, +-2.5 N) collapses to never pushing at 10 Hz decisions
+    Learning regression: CleanRL's PPO reaches balance CartPole's 1000 step ceiling (dt 0.05) within 500k steps.
+    Measured 4 December 2026, continuous, seeds 0-2: 1000 from 179k on all three; a 300k budget anneals the LR too soon
+    (seed 1 ends at 659)
     """
     config = ppo_config(ENV_NAME="CartPole-v0", CONT_ACTION=True, NUM_ENVS=4, NUM_INNER_STEPS=128,
                         TOTAL_TIMESTEPS=500_000, EVAL_FREQ=100, NUM_EVAL_EPISODES=16)
@@ -103,4 +104,4 @@ def test_ppo_solves_cartpole():
     out = jax.block_until_ready(jax.jit(run)(jrandom.key(0)))
     final_lengths = np.asarray(out["eval_lengths"][-1])
 
-    assert final_lengths.mean() >= 475, f"final eval lengths {final_lengths}"
+    assert final_lengths.mean() >= 950, f"final eval lengths {final_lengths}"

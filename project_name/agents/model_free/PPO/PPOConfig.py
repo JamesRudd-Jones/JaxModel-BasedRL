@@ -3,6 +3,7 @@ from ml_collections import config_dict
 
 def get_PPO_config():
     config = config_dict.ConfigDict()
+    config.ACTION_REPEAT = 1
     config.LR = 2.5e-4
     config.ANNEAL_LR = True
     config.ADAM_EPS = 1e-5
@@ -29,7 +30,8 @@ def get_PPO_config():
 
 
 def get_PPO_search_space(trial):
-    return {"GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
+    return {"ACTION_REPEAT": trial.suggest_categorical("ACTION_REPEAT", [1, 2, 4]),
+            "GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
             "LR": trial.suggest_float("LR", 1e-5, 1e-2, log=True),
             "MAX_GRAD_NORM": trial.suggest_categorical("MAX_GRAD_NORM", [0.3, 0.5, 1.0, 2.0, 5.0]),
             "GAE_LAMBDA": trial.suggest_categorical("GAE_LAMBDA", [0.8, 0.9, 0.95, 0.98, 0.99]),
