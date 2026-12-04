@@ -19,6 +19,7 @@ def _episode_means(finished_LN: chex.Array, values_LN: chex.Array) -> chex.Array
 def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None = None):
     num_envs = config.NUM_ENVS
     num_inner_steps = config.NUM_INNER_STEPS
+    base_steps_per_update = num_envs * num_inner_steps * config.ACTION_REPEAT  # reported steps are base env steps
 
     def train(key: chex.PRNGKey):
         key, init_key, reset_key, eval_key = jrandom.split(key, 4)
@@ -61,7 +62,7 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
             train_state, mem_state, agent_info = agent.update(train_state, mem_state, traj_batch_LN, update_key)
 
             metrics = {"update": update_idx,
-                       "env_step": (update_idx + 1) * num_envs * num_inner_steps,
+                       "env_step": (update_idx + 1) * base_steps_per_update,
                        "train/episodes_finished": episode_info_LN["finished"].sum(),
                        "train/episode_return": _episode_means(episode_info_LN["finished"], episode_info_LN["return"]),
                        "train/episode_length": _episode_means(episode_info_LN["finished"], episode_info_LN["length"]),
@@ -84,7 +85,7 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
                                            config.DETERMINISTIC_EVAL)
 
             if log_fn is not None:
-                jax.debug.callback(log_fn, {"env_step": block_idx * config.EVAL_FREQ * num_envs * num_inner_steps,
+                jax.debug.callback(log_fn, {"env_step": block_idx * config.EVAL_FREQ * base_steps_per_update,
                                             "eval/return_mean": returns_E.mean(),
                                             "eval/return_std": returns_E.std(),
                                             "eval/length_mean": lengths_E.mean(),
@@ -106,7 +107,7 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
         return {"train_state": runner_state[0],
                 "eval_returns": jnp.concatenate([init_returns_E[None], returns_VE]),
                 "eval_lengths": jnp.concatenate([init_lengths_E[None], lengths_VE]),
-                "eval_env_steps": jnp.arange(config.NUM_EVALS + 1) * config.EVAL_FREQ * num_envs * num_inner_steps,
+                "eval_env_steps": jnp.arange(config.NUM_EVALS + 1) * config.EVAL_FREQ * base_steps_per_update,
                 "metrics": jax.tree.map(lambda x: x.reshape(-1), metrics),  # one entry per update
                 }
 

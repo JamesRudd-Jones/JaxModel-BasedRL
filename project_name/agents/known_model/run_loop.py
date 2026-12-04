@@ -13,8 +13,9 @@ def make_run(config, agent, eval_env, env_params, log_fn: Callable | None = None
     Set agent.trains to False for controllers with no learning
     """
     num_evals = config.NUM_EVALS if agent.trains else 0
-    # SHAC/APG fits step NUM_ENVS envs for NUM_INNER_STEPS each
-    steps_per_block = config.EVAL_FREQ * config.NUM_ENVS * config.NUM_INNER_STEPS
+
+    # SHAC/APG fits step NUM_ENVS for NUM_INNER_STEPS decisions each, counted in base env steps
+    steps_per_block = config.EVAL_FREQ * config.NUM_ENVS * config.NUM_INNER_STEPS * config.ACTION_REPEAT
 
     def run(key: chex.PRNGKey):
         init_key, fit_key, eval_key = jrandom.split(key, 3)

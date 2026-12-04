@@ -98,6 +98,20 @@ def test_random_agent_model_free_loop_on_pendulum():
     np.testing.assert_array_equal(out["eval_returns"], same_seed["eval_returns"])
 
 
+def test_action_repeat_counts_base_env_steps():
+    """
+    ACTION_REPEAT=2: each update is 2 envs x 8 decisions x 2 base steps, so TOTAL_TIMESTEPS=64 is two updates and step
+    counts are base steps, while episode lengths count decisions (Pendulum's 1000 base steps are 500)
+    """
+    config, run = build(tiny_config(AGENT_TYPE="PPO"), ["ACTION_REPEAT=2"])
+    out = jax.block_until_ready(jax.jit(run)(jrandom.key(0)))
+
+    assert (config.ACTION_REPEAT, config.NUM_UPDATES, config.NUM_EVALS) == (2, 2, 1)
+    np.testing.assert_array_equal(out["metrics"]["env_step"], [32, 64])
+    np.testing.assert_array_equal(out["eval_env_steps"], [0, 64])
+    assert np.all(out["eval_lengths"] == 500)
+
+
 def test_zero_controller_known_model_loop_on_pendulum():
     config, out = run_once(tiny_config(AGENT_TYPE="ZERO"))
 

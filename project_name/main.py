@@ -114,6 +114,8 @@ def override_agent_config(agent_config, overrides: list[str]):
 def build(config, agent_overrides: list[str] = ()):
     family, agent_class, get_agent_config = utils.import_agent(config.AGENT_TYPE)
     config.AGENT_CONFIG = override_agent_config(get_agent_config(), agent_overrides)
+    config.ACTION_REPEAT = config.AGENT_CONFIG.get("ACTION_REPEAT", 1)
+
     config = derive(agent_class.adjust_run_config(config))
 
     def make(autoreset: bool, metrics: bool):
@@ -123,6 +125,7 @@ def build(config, agent_overrides: list[str] = ()):
                                normalised=config.NORMALISED,
                                autoreset=autoreset,
                                metrics=metrics,
+                               action_repeat=config.ACTION_REPEAT,
                                **config.ENV_KWARGS.to_dict())
 
     train_env, env_params = make(autoreset=True, metrics=True)

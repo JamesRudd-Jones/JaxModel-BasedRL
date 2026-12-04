@@ -62,13 +62,16 @@ class SACAgent(ModelFreeBase):
 
         low_A = jnp.broadcast_to(jnp.asarray(self.action_space.low, dtype=self.network_dtype), (self.action_dim,))
         high_A = jnp.broadcast_to(jnp.asarray(self.action_space.high, dtype=self.network_dtype), (self.action_dim,))
+
         self.action_scale = (high_A - low_A) / 2.0
         self.action_bias = (high_A + low_A) / 2.0
         self.target_entropy = -agent_config.TARGET_ENTROPY_SCALE * self.action_dim
 
         self.steps_per_update = config.NUM_ENVS * config.NUM_INNER_STEPS
         self.num_grad_steps = max(1, round(agent_config.REPLAY_RATIO * self.steps_per_update))
-        capacity = max(min(agent_config.BUFFER_SIZE, config.TOTAL_TIMESTEPS), self.steps_per_update,
+
+        capacity = max(min(agent_config.BUFFER_SIZE, config.TOTAL_TIMESTEPS // config.ACTION_REPEAT),
+                       self.steps_per_update,
                        agent_config.BATCH_SIZE)
 
         self.buffer = fbx.make_item_buffer(max_length=capacity,

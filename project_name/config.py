@@ -17,8 +17,11 @@ def get_config():
     config.AGENT_CONFIG = config_dict.ConfigDict()  # filled by main from get_<ALG>_config
 
     # Model-free loop: NUM_UPDATES updates, each after NUM_INNER_STEPS steps in each of NUM_ENVS envs, evaluated every
-    # EVAL_FREQ updates (and at the start) on NUM_EVAL_EPISODES full episodes
+    # EVAL_FREQ updates (and at the start) on NUM_EVAL_EPISODES full episodes. An agent's ACTION_REPEAT makes each
+    # inner step that many base env steps; TOTAL_TIMESTEPS and every reported step count are base env steps, while
+    # agent internals (buffer sizes, LEARNING_STARTS, HORIZON) and episode lengths count decisions
     config.TOTAL_TIMESTEPS = 1_000_000
+    config.ACTION_REPEAT = 1
     config.NUM_ENVS = 16
     config.NUM_INNER_STEPS = 128
     config.EVAL_FREQ = 50
@@ -43,7 +46,7 @@ def get_config():
 
 
 def derive(config):
-    steps_per_update = config.NUM_ENVS * config.NUM_INNER_STEPS
+    steps_per_update = config.NUM_ENVS * config.NUM_INNER_STEPS * config.ACTION_REPEAT
     num_updates = config.TOTAL_TIMESTEPS // steps_per_update
 
     if num_updates < 1:

@@ -3,12 +3,13 @@ from ml_collections import config_dict
 
 def get_DQN_config():
     config = config_dict.ConfigDict()
+    config.ACTION_REPEAT = 1  # base env steps per decision, the agent's control rate
     config.LR = 2.5e-4
     config.GAMMA = 0.99
     config.BATCH_SIZE = 128
     config.BUFFER_SIZE = 10_000
-    config.LEARNING_STARTS = 10_000  # env steps before any gradient step
-    config.REPLAY_RATIO = 0.1  # gradient steps per env step
+    config.LEARNING_STARTS = 10_000  # decisions before any gradient step
+    config.REPLAY_RATIO = 0.1  # gradient steps per decision
     config.TARGET_NETWORK_FREQ = 500  # gradient steps between target updates
     config.TAU = 1.0  # 1 is a hard copy, below 1 a Polyak average at each target update
     config.DOUBLE_Q = False
@@ -24,7 +25,8 @@ def get_DQN_config():
 
 
 def get_DQN_search_space(trial):
-    return {"GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
+    return {"ACTION_REPEAT": trial.suggest_categorical("ACTION_REPEAT", [1, 2, 4]),
+            "GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
             "LR": trial.suggest_float("LR", 1e-5, 1e-2, log=True),
             "BATCH_SIZE": trial.suggest_categorical("BATCH_SIZE", [32, 64, 128, 256]),
             "BUFFER_SIZE": trial.suggest_categorical("BUFFER_SIZE", [10_000, 50_000, 100_000, 1_000_000]),

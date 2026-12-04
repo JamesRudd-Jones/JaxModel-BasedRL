@@ -38,8 +38,11 @@ class DQNAgent(ModelFreeBase):
 
         self.steps_per_update = config.NUM_ENVS * config.NUM_INNER_STEPS
         self.num_grad_steps = max(1, round(agent_config.REPLAY_RATIO * self.steps_per_update))
-        self.exploration_steps = agent_config.EXPLORATION_FRACTION * config.TOTAL_TIMESTEPS
-        capacity = max(min(agent_config.BUFFER_SIZE, config.TOTAL_TIMESTEPS), self.steps_per_update,
+
+        total_decisions = config.TOTAL_TIMESTEPS // config.ACTION_REPEAT
+        self.exploration_steps = agent_config.EXPLORATION_FRACTION * total_decisions
+
+        capacity = max(min(agent_config.BUFFER_SIZE, total_decisions), self.steps_per_update,
                        agent_config.BATCH_SIZE)
 
         self.buffer = fbx.make_item_buffer(max_length=capacity,
@@ -96,7 +99,7 @@ class DQNAgent(ModelFreeBase):
         next_action_B = selector_BC.argmax(axis=-1)
         next_q_B = jnp.take_along_axis(next_q_target_BC, next_action_B[:, None], axis=-1).squeeze(-1)
 
-        target_B = batch["reward"] + self.agent_config.gamma * (1.0 - batch["terminated"].astype(batch["reward"].dtype)) * next_q_B
+        target_B = batch["reward"] + self.agent_config.GAMMA * (1.0 - batch["terminated"].astype(batch["reward"].dtype)) * next_q_B
 
         def _loss(params):
             q_BC = q_state.apply_fn(params, batch["obs"])

@@ -37,6 +37,15 @@ We use [Ml Collections](https://github.com/google/ml_collections) for Configs as
 
 This is a multi-file implementation as we think it enables easier comparisons than single-file implementations, but we try and keep most of the coniditional logic abstracted to the unique 'agent' files, rather than housing this type of logic in the shared running files!
 
+### Numerical precision
+
+Each agent sets the precision of its own networks with `NETWORK_DTYPE` in its `<ALG>Config.py`:
+
+- **Model-free agents (PPO, SAC, DQN, ...) and zero-order planners (ORACLE, PETS) use float32.** They never differentiate through the environment so do not need higher precision when dealing with for example chaotic environments. Further, a float32 action is exactly representable in float64 and their gradients only pass through the networks. Using float64 can instead be much slower (the ratio of how much slower depends on the CPU/GPU type).
+- **Gradient-through-the-environment agents (SHAC / APG) require x64 and use float64 networks.** The policy sits inside the differentiated loop and thus can grow like exp(Lyapunov exponent x horizon) under chaotic environments. In chaotic environments though this is still a short term fix, whilst the greater precision affords more time before divergence, in the end it will always still diverge!
+
+`--agent_config NETWORK_DTYPE=float64` can still override the dtype for a one-off study with results saving to their own folder.
+
 ## Installation
 
 This is a Python package that should be installed into a virtual environment. Start by cloning this repo from Github:

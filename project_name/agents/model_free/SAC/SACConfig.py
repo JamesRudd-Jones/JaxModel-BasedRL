@@ -3,13 +3,14 @@ from ml_collections import config_dict
 
 def get_SAC_config():
     config = config_dict.ConfigDict()
+    config.ACTION_REPEAT = 1  # base env steps per decision, the agent's control rate
     config.LR = 3e-4  # actor, critics and alpha
     config.GAMMA = 0.99
     config.TAU = 0.005
     config.BATCH_SIZE = 256
     config.BUFFER_SIZE = 1_000_000  # capped at TOTAL_TIMESTEPS
-    config.LEARNING_STARTS = 5_000  # env steps of uniform random actions before any gradient step
-    config.REPLAY_RATIO = 1.0  # gradient steps per env step, so NUM_ENVS * NUM_INNER_STEPS * REPLAY_RATIO per update
+    config.LEARNING_STARTS = 5_000  # decisions of uniform random actions before any gradient step
+    config.REPLAY_RATIO = 1.0  # gradient steps per decision, so NUM_ENVS * NUM_INNER_STEPS * REPLAY_RATIO per update
 
     config.NUM_CRITICS = 2
     config.AUTOTUNE_ALPHA = True
@@ -26,7 +27,8 @@ def get_SAC_config():
 
 
 def get_SAC_search_space(trial):
-    return {"GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
+    return {"ACTION_REPEAT": trial.suggest_categorical("ACTION_REPEAT", [1, 2, 4]),
+            "GAMMA": trial.suggest_categorical("GAMMA", [0.9, 0.95, 0.98, 0.99, 0.995, 0.999]),
             "LR": trial.suggest_float("LR", 1e-5, 1e-2, log=True),
             "TAU": trial.suggest_categorical("TAU", [0.001, 0.005, 0.01, 0.02, 0.05]),
             "BATCH_SIZE": trial.suggest_categorical("BATCH_SIZE", [64, 128, 256, 512]),
