@@ -136,6 +136,8 @@ def build(config, agent_overrides: list[str] = ()):
     def make_log_fn(config):
         def log_fn(metrics):
             metrics = {name: np.asarray(value).item() for name, value in metrics.items()}
+            # NaN marks a metric with no value this update so wandb and the log skip
+            metrics = {name: value for name, value in metrics.items() if not np.isnan(value)}
 
             if wandb.run is not None:
                 wandb.log(metrics)
@@ -161,7 +163,8 @@ def build(config, agent_overrides: list[str] = ()):
 def save_results(config, out, timings, agent_overrides=()):
     env_kwargs = [f"{key}={value}" for key, value in sorted(config.ENV_KWARGS.items())]
     overrides_dir = "_".join(env_kwargs + sorted(agent_overrides)) or "default"
-    run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / config.AGENT_TYPE / overrides_dir
+    variant = ("CS" if config.CONT_STATE else "DS") + ("CA" if config.CONT_ACTION else "DA")
+    run_dir = Path(config.RESULTS_DIR) / config.ENV_NAME / variant / config.AGENT_TYPE / overrides_dir
     run_dir.mkdir(parents=True, exist_ok=True)
     stem = f"seed{config.SEED}"
 

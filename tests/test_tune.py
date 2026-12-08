@@ -12,7 +12,8 @@ from project_name.tune import tune
 
 
 def test_ppo_search_space_only_sets_existing_keys_and_tunes_gamma():
-    params = get_PPO_search_space(optuna.trial.FixedTrial({"GAMMA": 0.99, "LR": 1e-3, "MAX_GRAD_NORM": 0.5,
+    params = get_PPO_search_space(optuna.trial.FixedTrial({"ACTION_REPEAT": 1, "GAMMA": 0.99, "LR": 1e-3,
+                                                           "MAX_GRAD_NORM": 0.5,
                                                            "GAE_LAMBDA": 0.95, "UPDATE_EPOCHS": 4,
                                                            "NUM_MINIBATCHES": 8, "CLIP_EPS": 0.2, "VF_COEF": 0.5,
                                                            "ENT_COEF": 0.01, "HIDDEN_SIZE": 64, "ACTIVATION": "tanh"}))

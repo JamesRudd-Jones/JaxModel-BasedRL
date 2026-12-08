@@ -37,6 +37,10 @@ class LQRAgent(KnownModelBase):
         self.u_star_A = jnp.asarray(u_star_A, dtype=self.action_space.dtype)
 
         target_O = env.target_obs(env_params)
+
+        if target_O is None:
+            raise ValueError(f"{env.name} has no point target (target_obs is None), so LQR / OGY does not apply")
+
         self.free_O = jnp.isnan(target_O)  # dims the task leaves free are left out of the linear system
         self.target_O = jnp.nan_to_num(target_O)
 

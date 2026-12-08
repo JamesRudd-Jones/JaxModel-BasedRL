@@ -80,6 +80,15 @@ def test_network_dtype_overrides_save_to_their_own_folder(tmp_path):
     assert paths[1].parent.name == "NETWORK_DTYPE=float64"
 
 
+def test_action_variants_save_to_their_own_folder(tmp_path):
+    out = {"eval_returns": np.zeros((2, 2)), "eval_lengths": np.zeros((2, 2)), "eval_env_steps": np.arange(2),
+           "metrics": {}}
+    paths = [save_results(tiny_config(RESULTS_DIR=str(tmp_path), CONT_ACTION=cont_action), out, {})
+             for cont_action in (True, False)]
+
+    assert [path.parents[2].name for path in paths] == ["CSCA", "CSDA"]
+
+
 # # # Loops
 ########################################################################################################################
 def test_random_agent_model_free_loop_on_pendulum():

@@ -8,6 +8,7 @@ import subprocess
 import sys  # noqa: F401
 from typing import Any
 
+import bifurcagym
 from ml_collections import ConfigDict
 
 
@@ -388,6 +389,9 @@ def create_singularity_command(module_name, image, gpu, resource_args: list[str]
         cmd.append("--nv")
     else:
         cmd.append('--env JAX_PLATFORMS="cpu"')
+        # jaxlib 0.12.1 keeps every finished XLA:CPU task with one CPU: see https://github.com/openxla/xla/pull/53837
+        # TODO remove this flag once JAX fixes this error
+        cmd.append('--env XLA_FLAGS="--xla_cpu_experimental_ynn_fusion_type="')
 
     cmd.append(f'"${{REMOTE_PROJECT_ROOT}}/{image}"')
 
@@ -787,20 +791,66 @@ def get_sweep_config(smoke_test, cluster, gpu):
                      env_kwargs="random_start=True")
 
     # can also return a list of sweep(...) calls, generate_from_ml_collections concatenates them
-    return [sweep(["LogisticMap-v0", "HenonMap-v0", "StandardMap-v0", "Chua-v0", "Pendulum-v0"],
-                  ["PPO"]),
-            # fixed starts by default (DoubleGyre's is kept for the L4DC experiments), random so episodes differ
-            sweep(["DoubleGyreFlow-v0", "Lorenz63-v0", "Rossler-v0"],
-                  ["PPO"],
-                  env_kwargs="random_start=True"),
-            sweep(["CartPole-v0"], ["PPO"], nocont_action=True),
-            ]
+    # Step 5 smoke run (job deepsea_replay before it was the ERSAC / VLITE DeepSea study, see PLAN.md): random, zero
+    # control, PPO and the ORACLE planner on every env, to find unlearnable rewards and termination bugs and set the
+    # normalised score anchors. ORACLE plans continuous actions only, so CSCA only; RANDOM and ZERO need no training,
+    # one update then their evaluation
+    seeds = [0, 1, 2]
+    random_starts = {"DoubleGyreFlow-v0", "Lorenz63-v0", "Rossler-v0"}  # fixed starts by default, as in the gamma study
+    heavy = ["FluidicPinball-v0", "HydroGym-Kolmogorov-v0", "HydroGym-Channel-v0", "Hopper-v0", "Walker2d-v0"]
+    no_lqr = {"WetChicken-v0", "KS-v0"}  # no point target, no generative step to linearise through
+
+    if gpu:  # heavy envs on CSCA, short PPO on 4 envs, few eval episodes as results only save at the end; PETS on
+        # four light envs with short episodes, one episode per update for 15 episodes
+        sweeps = [sweep(heavy, ["RANDOM", "ZERO"], seeds, total_timesteps=512, num_envs=4, eval_freq=1,
+                        num_eval_episodes=2),
+                  sweep(heavy, ["PPO"], seeds, total_timesteps=50_000, num_envs=4, num_eval_episodes=2)]
+        for env, episode_length in (("Pendulum-v0", 1000), ("CartPole-v0", 1000), ("HenonMap-v0", 1000),
+                                    ("LogisticMap-v0", 300)):
+            sweeps.append(sweep([env], ["PETS"], seeds, num_envs=1, num_inner_steps=episode_length,
+                                total_timesteps=15 * episode_length, num_eval_episodes=4))
+        return sweeps
+
+    # agent -> smoke budget in base env steps, None for agents that only evaluate
+    continuous_agents = {"RANDOM": None, "ZERO": None, "ORACLE": None, "LQR": None, "PPO": 1_000_000,
+                         "PPO_RNN": 1_000_000, "SAC": 100_000, "SHAC": 200_000}
+    discrete_agents = {"RANDOM": None, "ZERO": None, "PPO": 1_000_000, "DQN": 500_000, "ERSAC": 1_000_000,
+                       "VLITE": 1_000_000}
+    # ORACLE's best horizon depends on the task (5-10 on the maps, 20-30 for swing-up), so each is run as the interim
+    # upper anchor until Optuna tunes it once the envs are frozen
+    oracle_horizons = [f"HORIZON={horizon}" for horizon in (5, 10, 20, 30, 50)]
+    light = [env for env in bifurcagym.registered_envs if env not in heavy and env != "DeepSea-v0"]
+    sweeps = []
+    for env in light:
+        env_kwargs = "random_start=True" if env in random_starts else None
+        # the other setting of the env's start option (swing_up, or random_start whose default differs per env) is a task
+        # variant of its own, it gets the untrained anchors and ORACLE
+        env_object = bifurcagym.make(env, cont_state=True, cont_action=True)[0]
+        if hasattr(env_object, "swing_up"):
+            variant_kwargs = [f"swing_up={not env_object.swing_up}"]
+        elif hasattr(env_object, "random_start"):
+            variant_kwargs = [f"random_start={not (env in random_starts or env_object.random_start)}"]
+        else:
+            variant_kwargs = []
+        for cont_action, agents in ((True, continuous_agents), (False, discrete_agents)):
+            for agent, budget in agents.items():
+                if agent == "LQR" and env in no_lqr:
+                    continue
+                untrained = {"total_timesteps": 2048, "eval_freq": 1} if budget is None else {"total_timesteps": budget}
+                agent_configs = oracle_horizons if agent == "ORACLE" else None
+                for kwargs in [env_kwargs] + (variant_kwargs if budget is None else []):
+                    sweeps.append(sweep([env], [agent], seeds, agent_configs, env_kwargs=kwargs,
+                                        nocont_action=not cont_action, **untrained))
+
+    return sweeps
 
 
 if __name__ == "__main__":
     project_name = "Model-BasedRL"  # name of project dir on cluster
     # job_name = "gamma_study"  # name of job dir on cluster
-    job_name = "pets_gpu_test"  # name of job dir on cluster
+    # job_name = "pets_gpu_test"  # name of job dir on cluster
+    # job_name = "deepsea_replay"  # name of job dir on cluster
+    job_name = "smoke"  # name of job dir on cluster, _cpu or _gpu added below
     module_name = "project_name"  # name of module aka highest level folder of code
     file_to_run = "main"  # which file to run from module
     image_tag = "cuda"  # extra tag for .sif file for using GPU or nada
@@ -813,28 +863,28 @@ if __name__ == "__main__":
     deploy = True
 
     # cluster_name = "sml"
-    cluster_name = "milk"
-    # cluster_name = "beaker"
+    # cluster_name = "milk"
+    cluster_name = "beaker"  # the CPU smoke rerun, many free CPU slots
     # cluster_name = "myriad"
 
     clusters, resources = load_config("clusters.toml")  # usernames, scratch dirs, scheduler flags per cluster
     cluster = clusters[cluster_name]
 
+    gpu = False  # the smoke run's light envs, tiny networks, CPU jobs in parallel
+    # gpu = True  # the smoke run's heavy envs (FluidicPinball, HydroGym, MuJoCo) and PETS
+    job_name = f"{job_name}_{'gpu' if gpu else 'cpu'}"
+
     if cluster_name == "milk":  # separate folder so milk's checkpoints don't overwrite beaker's when fetched
         job_name = f"{job_name}_milk"
-
-    # gpu = False
-    gpu = True
     gpu_count = 1  # how many GPUs to use if any
-    # specific_gpu = None                        # GPU name
-    specific_gpu = "rtx2080ti|rtx2080"  # PETS GPU test, the milk and sml Turing cards
+    specific_gpu = None                        # GPU name
+    # specific_gpu = "rtx2080ti|rtx2080"  # PETS GPU test, the milk and sml Turing cards
     # specific_gpu = "titanv|rtx2080ti|rtx2080"  # GPU names for milk
     # specific_gpu = "EF"                        # GPU names for myriad
     # specific_gpu = "(rtx3090|rtx4090)"         # GPU names for beaker
     # specific_gpu = select_gpus(cluster, min_memory_gb=24, dtypes=("bf16",), gpu_count=gpu_count)
 
-    mem_size = "15G" # milk has 32G for 2 GPUs
-    # mem_size = "4G"  # CPU gamma study runs are small
+    mem_size = "15G" if gpu else "4G"  # milk has 32G for 2 GPUs, CPU runs are small
 
     # which [resources.*] from clusters.toml to push / bind into the job / fetch
     use_resources = ["hf_cache",
@@ -843,13 +893,13 @@ if __name__ == "__main__":
     job_resources = select_resources(resources, use_resources)
 
     # time = "48:00:0"  # 48hr is max for myriad and beaker I think unless requested for longer?
-    time = "12:00:0"
+    time = "48:00:0" if gpu else "12:00:0"  # the heavy envs' speed on milk is unknown
 
     gold_job = False  # priority access for running jobs, only currently for Myriad
     # gold_job = True
 
     # build_singularity_bool = False  # whether to build a local singularity image or not
-    build_singularity_bool = True  # rebuild for flashbax and BifurcaGym 4f9172d (target_obs) in pdm.lock
+    build_singularity_bool = True  # rebuild for BifurcaGym 42e45c6 (NCartPole substeps and speed clip) in pdm.lock
 
     no_cache = False  # True forces a clean docker rebuild
     # no_cache = True
