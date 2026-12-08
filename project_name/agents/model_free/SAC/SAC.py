@@ -50,14 +50,7 @@ class SACAgent(ModelFreeBase):
         super().__init__(env, env_params, config)
         agent_config = self.agent_config
 
-        self.actor = Actor(action_dim=self.action_dim,
-                           hidden_size=agent_config.HIDDEN_SIZE,
-                           log_std_min=agent_config.LOG_STD_MIN,
-                           log_std_max=agent_config.LOG_STD_MAX,
-                           dtype=self.network_dtype)
-        self.critic = EnsembleCritic(num_critics=agent_config.NUM_CRITICS,
-                                     hidden_size=agent_config.HIDDEN_SIZE,
-                                     dtype=self.network_dtype)
+        self._build_networks()
         self.tx = optax.adam(agent_config.LR)
 
         low_A = jnp.broadcast_to(jnp.asarray(self.action_space.low, dtype=self.network_dtype), (self.action_dim,))
@@ -65,7 +58,6 @@ class SACAgent(ModelFreeBase):
 
         self.action_scale = (high_A - low_A) / 2.0
         self.action_bias = (high_A + low_A) / 2.0
-        self.target_entropy = -agent_config.TARGET_ENTROPY_SCALE * self.action_dim
 
         self.steps_per_update = config.NUM_ENVS * config.NUM_INNER_STEPS
         self.num_grad_steps = max(1, round(agent_config.REPLAY_RATIO * self.steps_per_update))
@@ -79,6 +71,17 @@ class SACAgent(ModelFreeBase):
                                            sample_batch_size=agent_config.BATCH_SIZE,
                                            add_sequences=True,
                                            add_batches=True)
+
+    def _build_networks(self):
+        self.actor = Actor(action_dim=self.action_dim,
+                           hidden_size=self.agent_config.HIDDEN_SIZE,
+                           log_std_min=self.agent_config.LOG_STD_MIN,
+                           log_std_max=self.agent_config.LOG_STD_MAX,
+                           dtype=self.network_dtype)
+        self.critic = EnsembleCritic(num_critics=self.agent_config.NUM_CRITICS,
+                                     hidden_size=self.agent_config.HIDDEN_SIZE,
+                                     dtype=self.network_dtype)
+        self.target_entropy = -self.agent_config.TARGET_ENTROPY_SCALE * self.action_dim
 
     def _example_item(self):
         return {"obs": jnp.zeros(self.obs_dim, dtype=self.network_dtype),
@@ -207,4 +210,4 @@ class SACAgent(ModelFreeBase):
                      & (train_state.env_steps >= self.agent_config.LEARNING_STARTS))
         train_state, info_G = jax.lax.cond(can_train, _train, _skip, train_state)
 
-        return train_state, mem_state, {name: value.mean() for name, value in info_G.items()}
+        return train_state, mem_state, {name: jnp.nanmean(value) for name, value in info_G.items()}
