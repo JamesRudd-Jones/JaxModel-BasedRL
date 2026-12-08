@@ -61,7 +61,7 @@ def derive(config):
 
 """
 Suffixes
-B - Batch size (replay buffer samples, planner candidate sequences, model particles)
+B - Batch size (replay buffer samples, minibatches, planner candidate sequences, model particles)
 E - Number of Episodes
 G - Number of gradient steps per update
 L - Episode Length/steps per update/Actions Per Plan
@@ -74,7 +74,8 @@ U - Ensemble num
 I - Number of elites (for iCEM)
 R - Number of iCEM iterations
 V - Number of Evals
-P - Plus (concatenation, e.g. OPA is obs plus action)
+P - Plus (concatenation, eg OPA is obs plus action)
 M - Minus
-Z - Further dimensions when in a list
+T - Times (flattened, eg obs_LTBO is L * B transitions of obs)
+Z - Trailing dims that differ between the entries of a dict / pytree, eg a replay sample of obs and actions is batch_BZ 
 """

@@ -139,11 +139,12 @@ class ERSACAgent(ModelFreeBase):
 
     def _sigma(self, train_state, obs_BO):
         num_obs, num_choices = obs_BO.shape[0], self.num_action_choices
-        obs_ZO = jnp.repeat(obs_BO, num_choices, axis=0)
-        onehot_ZC = jnp.tile(jnp.eye(num_choices, dtype=self.network_dtype), (num_obs, 1))
-        rewards_UZ = self._ensemble_rewards(train_state.ens_state.params, train_state.prior_params, obs_ZO, onehot_ZC)
+        obs_BTCO = jnp.repeat(obs_BO, num_choices, axis=0)
+        onehot_BTCC = jnp.tile(jnp.eye(num_choices, dtype=self.network_dtype), (num_obs, 1))
+        rewards_UBTC = self._ensemble_rewards(train_state.ens_state.params, train_state.prior_params, obs_BTCO,
+                                              onehot_BTCC)
 
-        return self.agent_config.UNCERTAINTY_SCALE * rewards_UZ.std(axis=0).reshape(num_obs, num_choices)
+        return self.agent_config.UNCERTAINTY_SCALE * rewards_UBTC.std(axis=0).reshape(num_obs, num_choices)
 
     def _update_ensemble(self, train_state, obs_BO, action_B, reward_B, noise_BU):
         onehot_BC = jax.nn.one_hot(action_B, self.num_action_choices, dtype=self.network_dtype)
@@ -219,39 +220,39 @@ class ERSACAgent(ModelFreeBase):
         def _flat(x):
             return x.reshape((num_steps * batch_size,) + x.shape[2:])
 
-        obs_ZO, action_Z, reward_Z = _flat(batch_LB["obs"]), _flat(batch_LB["action"]), _flat(batch_LB["reward"])
+        obs_LTBO, action_LTB, reward_LTB = _flat(batch_LB["obs"]), _flat(batch_LB["action"]), _flat(batch_LB["reward"])
         params = train_state.ac_state.params
         tau = self._tau(train_state) if self.learns_tau else None
 
-        sigma_ZC = self._sigma(train_state, obs_ZO)
-        sigma_Z = jnp.take_along_axis(sigma_ZC, action_Z[:, None], axis=-1).squeeze(-1)
-        pi, value_Z = self.network.apply(params, obs_ZO)
-        log_prob_Z = pi.log_prob(action_Z)
-        log_rho_Z = log_prob_Z - _flat(batch_LB["behaviour_log_prob"])
+        sigma_LTBC = self._sigma(train_state, obs_LTBO)
+        sigma_LTB = jnp.take_along_axis(sigma_LTBC, action_LTB[:, None], axis=-1).squeeze(-1)
+        pi, value_LTB = self.network.apply(params, obs_LTBO)
+        log_prob_LTB = pi.log_prob(action_LTB)
+        log_rho_LTB = log_prob_LTB - _flat(batch_LB["behaviour_log_prob"])
         next_value_LB = self.network.apply(params, batch_LB["next_obs"])[1]
 
         def _unflat(x):
             return x.reshape(num_steps, batch_size)
 
-        v_LB, k_LB = soft_vtrace(_unflat(reward_Z + self._bonus(sigma_Z, tau)),
-                                 _unflat(value_Z),
+        v_LB, k_LB = soft_vtrace(_unflat(reward_LTB + self._bonus(sigma_LTB, tau)),
+                                 _unflat(value_LTB),
                                  next_value_LB,
-                                 _unflat(self._value_entropy_weight(tau) * log_prob_Z),
-                                 _unflat(log_rho_Z),
+                                 _unflat(self._value_entropy_weight(tau) * log_prob_LTB),
+                                 _unflat(log_rho_LTB),
                                  batch_LB["terminated"],
                                  batch_LB["done"],
                                  agent_config.GAMMA,
                                  agent_config.TD_LAMBDA,
                                  agent_config.RHO_CLIP,
                                  agent_config.C_CLIP)
-        target_Z = v_LB.reshape(-1)
-        advantage_Z = jnp.minimum(agent_config.RHO_CLIP, jnp.exp(log_rho_Z)) * (k_LB.reshape(-1) - value_Z)
+        target_LTB = v_LB.reshape(-1)
+        advantage_LTB = jnp.minimum(agent_config.RHO_CLIP, jnp.exp(log_rho_LTB)) * (k_LB.reshape(-1) - value_LTB)
 
         def _loss_fn(params):
-            pi, value_Z = self.network.apply(params, obs_ZO)
-            policy_loss = -(pi.log_prob(action_Z) * advantage_Z).mean()
-            entropy_bonus = self._entropy_regulariser(pi, sigma_ZC, tau)
-            value_loss = jnp.square(value_Z - target_Z).mean()
+            pi, value_LTB = self.network.apply(params, obs_LTBO)
+            policy_loss = -(pi.log_prob(action_LTB) * advantage_LTB).mean()
+            entropy_bonus = self._entropy_regulariser(pi, sigma_LTBC, tau)
+            value_loss = jnp.square(value_LTB - target_LTB).mean()
 
             return policy_loss - entropy_bonus + agent_config.VF_COEF * value_loss, {"policy_loss": policy_loss,
                                                                                     "entropy_bonus": entropy_bonus,
@@ -262,20 +263,20 @@ class ERSACAgent(ModelFreeBase):
         train_state = train_state._replace(ac_state=train_state.ac_state.apply_gradients(grads=grads))
 
         if self.learns_tau:
-            train_state, tau_info = self._update_tau(train_state, sigma_Z, pi.entropy().mean())
+            train_state, tau_info = self._update_tau(train_state, sigma_LTB, pi.entropy().mean())
             info = {**info, **tau_info, "tau": self._tau(train_state)}
 
-        train_state, ensemble_loss = self._update_ensemble(train_state, obs_ZO, action_Z, reward_Z,
+        train_state, ensemble_loss = self._update_ensemble(train_state, obs_LTBO, action_LTB, reward_LTB,
                                                            _flat(batch_LB["noise"]))
 
         info = {**info,
                 "ensemble_loss": ensemble_loss,
-                "sigma_mean": sigma_Z.mean(),
-                "bonus_mean": self._bonus(sigma_Z, tau).mean(),
-                "importance_ratio_mean": jnp.exp(log_rho_Z).mean(),
-                "explained_variance": 1.0 - (target_Z - value_Z).var() / (target_Z.var() + 1e-8),
+                "sigma_mean": sigma_LTB.mean(),
+                "bonus_mean": self._bonus(sigma_LTB, tau).mean(),
+                "importance_ratio_mean": jnp.exp(log_rho_LTB).mean(),
+                "explained_variance": 1.0 - (target_LTB - value_LTB).var() / (target_LTB.var() + 1e-8),
                 }
-        priority_B = jnp.abs(v_LB - _unflat(value_Z)).mean(axis=0) + 1e-6
+        priority_B = jnp.abs(v_LB - _unflat(value_LTB)).mean(axis=0) + 1e-6
 
         return train_state, info, priority_B
 

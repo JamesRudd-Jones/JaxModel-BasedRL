@@ -186,30 +186,30 @@ class SHACAgent(KnownModelBase):
         if self.agent_config.CRITIC:
             target_LN = td_lambda_targets(traj_LN["reward"], traj_LN["next_value"], traj_LN["done"],
                                           self.agent_config.GAMMA, self.agent_config.LAMBDA)
-            obs_BO = traj_LN["obs"].reshape(-1, self.obs_dim)
-            target_B = target_LN.reshape(-1)
+            obs_LTNO = traj_LN["obs"].reshape(-1, self.obs_dim)
+            target_LTN = target_LN.reshape(-1)
 
-            def _critic_loss(critic_params, obs_MO, target_M):
-                return ((critic_state.apply_fn(critic_params, obs_MO) - target_M) ** 2).mean()
+            def _critic_loss(critic_params, obs_BO, target_B):
+                return ((critic_state.apply_fn(critic_params, obs_BO) - target_B) ** 2).mean()
 
-            def _minibatch(critic_state, idx_M):
-                loss, grads = jax.value_and_grad(_critic_loss)(critic_state.params, obs_BO[idx_M], target_B[idx_M])
+            def _minibatch(critic_state, idx_B):
+                loss, grads = jax.value_and_grad(_critic_loss)(critic_state.params, obs_LTNO[idx_B], target_LTN[idx_B])
 
                 return critic_state.apply_gradients(grads=grads), loss
 
             def _iteration(critic_state, iter_key):
-                idx_ZM = jrandom.permutation(iter_key, target_B.shape[0])[:self.agent_config.NUM_BATCH
-                                                                          * self.minibatch_size]
+                permutation = jrandom.permutation(iter_key, target_LTN.shape[0])[:self.agent_config.NUM_BATCH
+                                                                                  * self.minibatch_size]
 
                 return jax.lax.scan(_minibatch, critic_state,
-                                    idx_ZM.reshape(self.agent_config.NUM_BATCH, self.minibatch_size))
+                                    permutation.reshape(self.agent_config.NUM_BATCH, self.minibatch_size))
 
-            critic_state, critic_loss_RZ = jax.lax.scan(_iteration, critic_state,
-                                                        jrandom.split(critic_key, self.agent_config.CRITIC_ITERATIONS))
+            critic_state, critic_losses = jax.lax.scan(_iteration, critic_state,
+                                                       jrandom.split(critic_key, self.agent_config.CRITIC_ITERATIONS))
             critic_state = critic_state.replace(target_params=utils.polyak_update(
                 critic_state.target_params, critic_state.params, 1.0 - self.agent_config.TARGET_CRITIC_ALPHA))
-            info["critic_loss"] = critic_loss_RZ[-1].mean()
-            info["value_target_mean"] = target_B.mean()
+            info["critic_loss"] = critic_losses[-1].mean()
+            info["value_target_mean"] = target_LTN.mean()
 
         train_state = SHACTrainState(actor_state=actor_state,
                                      critic_state=critic_state,
