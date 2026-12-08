@@ -75,9 +75,6 @@ class ERSACAgent(ModelFreeBase):
             raise ValueError(f"NUM_ENVS = {config.NUM_ENVS} does not split into {agent_config.NUM_GRAD_STEPS} gradient "
                              f"steps of whole sequences")
 
-        if not 0.0 <= agent_config.REPLAY_FRACTION < 1.0:
-            raise ValueError(f"REPLAY_FRACTION must be in [0, 1), got {agent_config.REPLAY_FRACTION}")
-
         self.online_per_step = config.NUM_ENVS // agent_config.NUM_GRAD_STEPS
         fraction = agent_config.REPLAY_FRACTION
         self.replay_per_step = round(self.online_per_step * fraction / (1.0 - fraction))
