@@ -69,24 +69,23 @@ class SHACAgent(KnownModelBase):
 
     def __init__(self, env, env_params, config):
         super().__init__(env, env_params, config)
-        agent_config = self.agent_config
 
         self.actor = Actor(action_dim=self.action_dim,
-                           hidden_size=agent_config.HIDDEN_SIZE,
-                           init_log_std=agent_config.INIT_LOG_STD,
+                           hidden_size=self.agent_config.HIDDEN_SIZE,
+                           init_log_std=self.agent_config.INIT_LOG_STD,
                            dtype=self.network_dtype)
-        self.critic = Critic(hidden_size=agent_config.HIDDEN_SIZE, dtype=self.network_dtype)
+        self.critic = Critic(hidden_size=self.agent_config.HIDDEN_SIZE, dtype=self.network_dtype)
 
         def lr(init_lr):
-            return optax.linear_schedule(init_lr, agent_config.FINAL_LR, config.NUM_UPDATES)
+            return optax.linear_schedule(init_lr, self.agent_config.FINAL_LR, config.NUM_UPDATES)
 
         # skips a step whose gradient is not finite  # TODO is this okay though if all steps have non finite gradients?
-        self.actor_tx = optax.apply_if_finite(optax.chain(optax.clip_by_global_norm(agent_config.GRAD_NORM),
-                                                          optax.adam(lr(agent_config.ACTOR_LR),
-                                                                     b1=agent_config.BETA1,
-                                                                     b2=agent_config.BETA2)),
+        self.actor_tx = optax.apply_if_finite(optax.chain(optax.clip_by_global_norm(self.agent_config.GRAD_NORM),
+                                                          optax.adam(lr(self.agent_config.ACTOR_LR),
+                                                                     b1=self.agent_config.BETA1,
+                                                                     b2=self.agent_config.BETA2)),
                                               max_consecutive_errors=config.NUM_UPDATES)
-        self.critic_tx = optax.adam(lr(agent_config.CRITIC_LR), b1=agent_config.BETA1, b2=agent_config.BETA2)
+        self.critic_tx = optax.adam(lr(self.agent_config.CRITIC_LR), b1=self.agent_config.BETA1, b2=self.agent_config.BETA2)
 
         low_A = jnp.broadcast_to(jnp.asarray(self.action_space.low, dtype=self.network_dtype), (self.action_dim,))
         high_A = jnp.broadcast_to(jnp.asarray(self.action_space.high, dtype=self.network_dtype), (self.action_dim,))
@@ -95,7 +94,7 @@ class SHACAgent(KnownModelBase):
 
         self.num_envs = config.NUM_ENVS
         self.horizon = config.NUM_INNER_STEPS
-        self.minibatch_size = self.num_envs * self.horizon // agent_config.NUM_BATCH
+        self.minibatch_size = self.num_envs * self.horizon // self.agent_config.NUM_BATCH
 
     def create_train_state(self, key):
         actor_key, critic_key, reset_key = jrandom.split(key, 3)
