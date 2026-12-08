@@ -27,32 +27,11 @@ def get_icem_config():
     return config
 
 
-def get_mppi_config():
-    """
-    MPPI: Williams et al. 2017, "Information Theoretic MPC for Model-Based Reinforcement Learning". Every sample weighted
-    by exp(score / TEMPERATURE) with the std at INIT_STD and the weighted mean's first action executed. Classic MPPI is
-    a single iteration of white noise; ITERATIONS and NOISE_BETA can be raised to be similar to iCEM
-    """
-    config = get_icem_config()
-    config.ITERATIONS = 1
-    config.NOISE_BETA = 0.0
-    config.TEMPERATURE = 1.0  # lambda, in units of the population's score std so it is comparable across envs
-
-    return config
-
-
 def get_icem_search_space(trial):
     return {"HORIZON": trial.suggest_categorical("HORIZON", [10, 20, 30, 50, 100]),
             "NOISE_BETA": trial.suggest_categorical("NOISE_BETA", [0.0, 1.0, 2.0, 3.0]),
             "INIT_STD": trial.suggest_categorical("INIT_STD", [0.1, 0.25, 0.5, 1.0]),
             "POP_DECAY": trial.suggest_categorical("POP_DECAY", [1.0, 1.25, 1.5]),
-            }
-
-
-def get_mppi_search_space(trial):
-    return {"HORIZON": trial.suggest_categorical("HORIZON", [10, 20, 30, 50, 100]),
-            "INIT_STD": trial.suggest_categorical("INIT_STD", [0.1, 0.25, 0.5, 1.0]),
-            "TEMPERATURE": trial.suggest_float("TEMPERATURE", 0.03, 3.0, log=True),
             }
 
 
@@ -89,17 +68,14 @@ def coloured_noise(key, beta: float, num_samples: int, horizon: int, action_dim:
 
 class ICEMPlanner:
     """
-    iCEM / MPPI, sampling based planning over action sequences in normalised action units. PLANNER="icem" refits to the
-    top elites, PLANNER="mppi" weights every sample by exp(score / temperature); everything else (coloured noise, shift
-    initialisation, the objective) is shared. The caller's objective_fn(actions_BSA, key) -> scores_B (higher is better)
-    sets what signal is to be optimised as this makes it general for many algorithms, e.g.: the return on the true env
-    for the ORACLE, the return under a learnt model for PETS, and an information gain for TIP
+    iCEM, sampling based planning over action sequences in normalised action units, refitting to the top elites.
+    MPPIPlanner overrides _refit and _first_action.
+    Objective_fn(actions_BSA, key) -> scores_B (higher is better) sets what signal is to be optimised
     """
 
     def __init__(self, planner_config, env, env_params, action_dim: int, action_space):
         self.config = planner_config
         self.action_dim = action_dim
-        self.mppi = planner_config.PLANNER == "mppi"
 
         u_star_A = analysis.zero_action(env, env_params)
 
@@ -146,13 +122,7 @@ class ICEMPlanner:
             elite_returns_I, elite_idx = jax.lax.top_k(returns_B, config.ELITES)
             elites_ISA = candidates_BSA[elite_idx]
 
-            if self.mppi:
-                weights_B = jax.nn.softmax(returns_B / (config.TEMPERATURE * returns_B.std() + 1e-8))
-                weighted_SA = jnp.einsum("b,bsa->sa",weights_B, candidates_BSA)
-                mean_SA = config.MOMENTUM * mean_SA + (1 - config.MOMENTUM) * weighted_SA
-            else:
-                mean_SA = config.MOMENTUM * mean_SA + (1 - config.MOMENTUM) * elites_ISA.mean(axis=0)
-                std_SA = config.MOMENTUM * std_SA + (1 - config.MOMENTUM) * elites_ISA.std(axis=0)
+            mean_SA, std_SA = self._refit(mean_SA, std_SA, candidates_BSA, returns_B, elites_ISA)
 
             improved = elite_returns_I[0] > best_return
             best_SA = jnp.where(improved, elites_ISA[0], best_SA)
@@ -160,7 +130,15 @@ class ICEMPlanner:
 
         shifted_mean_SA = jnp.concatenate([mean_SA[1:], self.u_star_A[None]])  # shift initialisation for the next step
 
-        # MPPI carries out the weighted mean's first action whereas iCEM the best sequence found
-        action_A = mean_SA[0] if self.mppi else best_SA[0]
+        return self._first_action(mean_SA, best_SA), shifted_mean_SA, {"best_sequence": best_SA,
+                                                                       "best_score": best_return}
 
-        return action_A, shifted_mean_SA, {"best_sequence": best_SA, "best_score": best_return}
+    def _refit(self, mean_SA, std_SA, candidates_BSA, returns_B, elites_ISA):
+        momentum = self.config.MOMENTUM
+        mean_SA = momentum * mean_SA + (1 - momentum) * elites_ISA.mean(axis=0)
+        std_SA = momentum * std_SA + (1 - momentum) * elites_ISA.std(axis=0)
+
+        return mean_SA, std_SA
+
+    def _first_action(self, mean_SA, best_SA):
+        return best_SA[0]  # the best sequence found

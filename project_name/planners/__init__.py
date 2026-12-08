@@ -1,12 +1,13 @@
 from .icem import ICEMPlanner
 from .icem import get_icem_config
 from .icem import get_icem_search_space
-from .icem import get_mppi_config
-from .icem import get_mppi_search_space
+from .mppi import MPPIPlanner
+from .mppi import get_mppi_config
+from .mppi import get_mppi_search_space
 
 
 PLANNERS = {"icem": (ICEMPlanner, get_icem_config, get_icem_search_space),
-            "mppi": (ICEMPlanner, get_mppi_config, get_mppi_search_space),
+            "mppi": (MPPIPlanner, get_mppi_config, get_mppi_search_space),
             }
 
 
