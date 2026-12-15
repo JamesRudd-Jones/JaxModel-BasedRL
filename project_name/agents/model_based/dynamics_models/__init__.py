@@ -1,9 +1,11 @@
 from .dynamics_model_base import DynamicsModelBase
 from .dynamics_model_base import obs_ops
+from .gaussian_process import GaussianProcess
 from .probabilistic_ensemble import ProbabilisticEnsemble
 
 
-DYNAMICS_MODELS = {"ProbabilisticEnsemble": ProbabilisticEnsemble,
+DYNAMICS_MODELS = {"GaussianProcess": GaussianProcess,
+                   "ProbabilisticEnsemble": ProbabilisticEnsemble,
                    }
 
 
