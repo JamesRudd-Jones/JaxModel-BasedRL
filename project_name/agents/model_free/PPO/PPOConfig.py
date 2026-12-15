@@ -11,8 +11,8 @@ def get_PPO_config():
 
     config.GAMMA = 0.99
     config.GAE_LAMBDA = 0.95
-    config.UPDATE_EPOCHS = 4
-    config.NUM_MINIBATCHES = 4
+    config.UPDATE_EPOCHS = 10
+    config.NUM_MINIBATCHES = 32
     config.CLIP_EPS = 0.2
     config.CLIP_VALUE = True
     config.NORMALISE_ADVANTAGES = True

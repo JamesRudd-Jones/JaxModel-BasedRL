@@ -4,6 +4,8 @@ from project_name.agents.model_free.PPO.PPOConfig import get_PPO_search_space
 
 def get_PPO_RNN_config():
     config = get_PPO_config()
+    config.UPDATE_EPOCHS = 4
+    config.NUM_MINIBATCHES = 4
     config.GRU_SIZE = 64
 
     return config

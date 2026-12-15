@@ -7,10 +7,9 @@ def get_SHAC_config():
     """
     config = config_dict.ConfigDict()
     config.ACTION_REPEAT = 1
-    # short horizon in decisions, sets NUM_INNER_STEPS
-    config.HORIZON = 32
+    config.HORIZON = 8
     config.CRITIC = True
-    config.ACTOR_LR = 1e-2
+    config.ACTOR_LR = 1e-3
     config.CRITIC_LR = 1e-3
     config.FINAL_LR = 1e-5  # both decay linearly to this over NUM_UPDATES
     config.BETA1 = 0.7  # Adam, both optimisers
