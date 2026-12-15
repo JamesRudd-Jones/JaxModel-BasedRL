@@ -53,7 +53,19 @@ def make_train(config, agent, env, eval_env, env_params, log_fn: Callable | None
 
             return (train_state, mem_state, nenv_state_N, nobs_NO, ndone_N, key), (transition, episode_info)
 
+        def _reset(runner_state):
+            train_state, mem_state, _, _, _, key = runner_state
+
+            key, reset_key = jrandom.split(key)
+            obs_NO, env_state_N = jax.vmap(env.reset, in_axes=(None, 0))(env_params, jrandom.split(reset_key, num_envs))
+            done_N = jnp.ones(num_envs, dtype=bool)
+
+            return train_state, agent.reset_memory(mem_state, done_N), env_state_N, obs_NO, done_N, key
+
         def _update(runner_state, update_idx):
+            if agent.resets_every_update:
+                runner_state = _reset(runner_state)
+
             runner_state, (traj_batch_LN, episode_info_LN) = jax.lax.scan(_env_step, runner_state, None,
                                                                           num_inner_steps)
             train_state, mem_state, env_state_N, last_obs_NO, last_done_N, key = runner_state

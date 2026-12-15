@@ -13,6 +13,7 @@ class AgentBase:
     - mem_state: per env memory carried between steps, a MemoryState with a leading N axis
     """
     family: str = None
+    resets_every_update: bool = False  # True starts each update's rollout from a fresh env reset as PILCO's trials do
 
     def __init__(self, env, env_params, config):
         self.env = env

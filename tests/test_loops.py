@@ -62,7 +62,7 @@ def test_network_dtype_is_set_per_algorithm():
 
 @pytest.mark.parametrize("dtype", ["float32", "float64"])
 def test_network_params_use_network_dtype(dtype):
-    config, _ = build(tiny_config(AGENT_TYPE="PPO"), [f"NETWORK_DTYPE={dtype}"])
+    config, _ = build(tiny_config(AGENT_TYPE="PPO"), [f"NETWORK_DTYPE={dtype}", "NUM_MINIBATCHES=4"])
     env, env_params = bifurcagym.make(config.ENV_NAME, cont_state=True, cont_action=True, normalised=True,
                                       autoreset=True, metrics=True)
     train_state, _ = import_agent("PPO")[1](env, env_params, config).create_train_state(jrandom.key(0))
