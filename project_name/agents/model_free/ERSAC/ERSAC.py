@@ -122,7 +122,7 @@ class ERSACAgent(ModelFreeBase):
                                  extras={"log_prob": jnp.zeros(num_envs, dtype=self.network_dtype)})
 
     def _env_action(self, action_N):
-        return
+        return action_N[:, None].astype(self.action_space.dtype)
 
     def act(self, train_state, mem_state, obs_NO, key, deterministic=False):
         pi, _ = train_state.ac_state.apply_fn(train_state.ac_state.params, obs_NO)
