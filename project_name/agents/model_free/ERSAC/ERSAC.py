@@ -19,6 +19,8 @@ class ERSACTrainState(NamedTuple):
     prior_params: Any
     tau_state: TrainState | None  # {"log_tau": scalar}, None when tau is not learned
     buffer_state: Any
+    reward_sq: jnp.ndarray
+    num_updates: jnp.ndarray
 
 
 def soft_vtrace(reward_LN, value_LN, next_value_LN, entropy_term_LN, log_rho_LN, terminated_LN, done_LN,
@@ -53,6 +55,12 @@ def soft_vtrace(reward_LN, value_LN, next_value_LN, entropy_term_LN, log_rho_LN,
 
 class ERSACAgent(ModelFreeBase):
     learns_tau = True
+
+    @staticmethod
+    def adjust_run_config(config):
+        config.NUM_INNER_STEPS = config.AGENT_CONFIG.ROLLOUT_LENGTH
+
+        return config
 
     def __init__(self, env, env_params, config):
         super().__init__(env, env_params, config)
@@ -113,7 +121,9 @@ class ERSACAgent(ModelFreeBase):
                                       prior_params=_init_heads(prior_key),
                                       tau_state=tau_state,
                                       buffer_state=self.buffer.init(self._example_sequence())
-                                      if self.replay_per_step > 0 else None)
+                                      if self.replay_per_step > 0 else None,
+                                      reward_sq=jnp.zeros((), dtype=self.network_dtype),
+                                      num_updates=jnp.zeros((), dtype=jnp.int32))
 
         return train_state, self.init_memory(self.config.NUM_ENVS)
 
@@ -280,8 +290,18 @@ class ERSACAgent(ModelFreeBase):
 
         return train_state, info, priority_B
 
+    def _scale_rewards(self, train_state, traj_batch_LN):
+        num_updates = train_state.num_updates + 1
+        batch_sq = jnp.square(traj_batch_LN.reward).mean().astype(self.network_dtype)
+        reward_sq = train_state.reward_sq + (batch_sq - train_state.reward_sq) / num_updates
+        scale = jnp.maximum(jnp.sqrt(reward_sq), 1.0)
+
+        return (train_state._replace(reward_sq=reward_sq, num_updates=num_updates),
+                traj_batch_LN._replace(reward=traj_batch_LN.reward / scale))
+
     def update(self, train_state, mem_state, traj_batch_LN, key):
         noise_key, sample_key = jrandom.split(key)
+        train_state, traj_batch_LN = self._scale_rewards(train_state, traj_batch_LN)
         sequences_NL = self._rollout_sequences(traj_batch_LN, noise_key)
         replay = self.replay_per_step > 0
 

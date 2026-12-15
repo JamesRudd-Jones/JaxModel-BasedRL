@@ -10,8 +10,9 @@ def get_VLITE_config():
     config.TD_LAMBDA = 0.9
     config.VF_COEF = 1.0
 
-    config.NUM_GRAD_STEPS = 1
-    config.REPLAY_FRACTION = 0.0
+    config.ROLLOUT_LENGTH = 16
+    config.NUM_GRAD_STEPS = 4
+    config.REPLAY_FRACTION = 0.75
     config.REPLAY_BUFFER_SIZE = 100_000
     config.PRIORITY_EXPONENT = 1.0
     config.RHO_CLIP = 1.0
